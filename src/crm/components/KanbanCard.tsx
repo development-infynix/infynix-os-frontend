@@ -66,7 +66,7 @@ export const KanbanCard = memo(function KanbanCard({
           >
             <Check size={12} strokeWidth={3} aria-hidden />
           </button>
-        ) : (
+        ) : onOptions ? (
           <button
             type="button"
             aria-label={`Options for ${deal.name}`}
@@ -81,7 +81,7 @@ export const KanbanCard = memo(function KanbanCard({
           >
             <SlidersHorizontal size={15} strokeWidth={2} aria-hidden />
           </button>
-        )}
+        ) : null}
       </div>
 
       <dl className="mt-2 flex flex-col gap-1">
@@ -138,6 +138,8 @@ export function SortableKanbanCard({ disabled = false, ...props }: KanbanCardPro
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: props.deal.id,
     disabled,
+    // No slide from the old slot after a drop: the held card settles into the new one itself.
+    animateLayoutChanges: () => false,
   })
 
   return (

@@ -12,6 +12,8 @@ interface ClientSelectionMenuProps {
   onChange: (next: Set<string>) => void
   /** Ids of the clients on the page being shown. */
   pageIds: string[]
+  /** Show "Select imports" (the role has Clients › Imports). */
+  withImports?: boolean
 }
 
 const number = new Intl.NumberFormat()
@@ -22,7 +24,7 @@ const SEARCH_RESULTS = 6
  * Search to add a client, take the whole page, or take whole imports (every
  * client from an import, across pages), or clear it all.
  */
-export function ClientSelectionMenu({ selected, onChange, pageIds }: ClientSelectionMenuProps) {
+export function ClientSelectionMenu({ selected, onChange, pageIds, withImports = true }: ClientSelectionMenuProps) {
   const [open, setOpen] = useState(false)
   /** "Select imports" folds its list open under the row. */
   const [importsOpen, setImportsOpen] = useState(false)
@@ -115,42 +117,46 @@ export function ClientSelectionMenu({ selected, onChange, pageIds }: ClientSelec
                 <span className="text-ink-3 tabular-nums">({number.format(pageIds.length)})</span>
               </span>
             </MenuRow>
-            <button
-              type="button"
-              onClick={() => {
-                if (!importsOpen) setImportsSession((current) => current + 1)
-                setImportsOpen(!importsOpen)
-              }}
-              aria-expanded={importsOpen}
-              aria-controls={importsId}
-              className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-body text-ink hover:bg-surface-hover"
-            >
-              <span className="flex-1">Select imports</span>
-              <ChevronDown
-                size={16}
-                strokeWidth={2}
-                aria-hidden
-                className={`text-ink-3 transition-transform duration-enter ease-out-expo ${importsOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-            {/* The imports fold open under the row (grid rows 0fr → 1fr). */}
-            <div
-              id={importsId}
-              className={`grid transition-[grid-template-rows] duration-enter ease-out-expo ${
-                importsOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-              }`}
-              inert={!importsOpen}
-            >
-              <div className="min-h-0 overflow-hidden">
-                <ImportsList
-                  active={importsOpen}
-                  session={importsSession}
-                  selected={selected}
-                  onAdd={add}
-                  onRemove={remove}
-                />
-              </div>
-            </div>
+            {withImports && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!importsOpen) setImportsSession((current) => current + 1)
+                    setImportsOpen(!importsOpen)
+                  }}
+                  aria-expanded={importsOpen}
+                  aria-controls={importsId}
+                  className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-body text-ink hover:bg-surface-hover"
+                >
+                  <span className="flex-1">Select imports</span>
+                  <ChevronDown
+                    size={16}
+                    strokeWidth={2}
+                    aria-hidden
+                    className={`text-ink-3 transition-transform duration-enter ease-out-expo ${importsOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                {/* The imports fold open under the row (grid rows 0fr → 1fr). */}
+                <div
+                  id={importsId}
+                  className={`grid transition-[grid-template-rows] duration-enter ease-out-expo ${
+                    importsOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                  }`}
+                  inert={!importsOpen}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                    <ImportsList
+                      active={importsOpen}
+                      session={importsSession}
+                      selected={selected}
+                      onAdd={add}
+                      onRemove={remove}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           <div className="border-t border-line py-1">
             <MenuRow onClick={() => onChange(new Set())} disabled={selected.size === 0} muted>

@@ -29,7 +29,8 @@ export function DealOptionsMenu({
   onClose: () => void
   /** Add / Move to pipeline; absent for staff (Owner and managers only). */
   onTransfer?: (action: 'copy' | 'move') => void
-  onDelete: () => void
+  /** Absent without the Delete deals permission. */
+  onDelete?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
@@ -80,7 +81,7 @@ export function DealOptionsMenu({
           { label: 'Move to pipeline', icon: ArrowLeftRight, onSelect: () => onTransfer('move') },
         ]
       : []),
-    { label: 'Delete', icon: Trash2, onSelect: onDelete, danger: true },
+    ...(onDelete ? [{ label: 'Delete', icon: Trash2, onSelect: onDelete, danger: true }] : []),
   ]
 
   return createPortal(

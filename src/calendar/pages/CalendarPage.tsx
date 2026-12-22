@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
 import { MonthCalendar } from '@/components/MonthCalendar'
+import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
 import { addMonths, dateInMonth, formatMonth, monthGrid, monthOf } from '@/lib/calendar'
 import {
@@ -49,10 +50,18 @@ const sortKey = (event: CalendarEvent) => Date.parse(event.type === 'task' ? eve
  * timezone (C5); upcoming / live / ended are derived on read (C6).
  */
 export function CalendarPage() {
-  const { user } = useSession()
-  /** C1: owners and managers post announcements; everyone schedules meetings and creates tasks (T4). */
-  const creatable: CalendarEventType[] =
-    user.role === 'owner' || user.role === 'manager' ? ['announcement', 'meeting', 'task'] : ['meeting', 'task']
+  const session = useSession()
+  const { user } = session
+  /** What the role may create (Calendar › Create tasks / Create meetings / Post announcements). */
+  const creatable: CalendarEventType[] = (
+    [
+      ['announcement', 'calendar.announcement'],
+      ['meeting', 'calendar.meeting'],
+      ['task', 'calendar.task'],
+    ] as const
+  )
+    .filter(([, key]) => hasAccess(session, key))
+    .map(([type]) => type)
 
   const queryClient = useQueryClient()
   const contextQuery = useQuery(calendarContextQuery())

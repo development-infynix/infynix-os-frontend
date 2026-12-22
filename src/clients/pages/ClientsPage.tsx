@@ -2,14 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Contact, FileSpreadsheet, Filter, Pencil, Search, Trash2, UserPlus } from 'lucide-react'
 import { MdKeyboardDoubleArrowRight } from 'react-icons/md'
 import { getRouteApi } from '@tanstack/react-router'
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
@@ -52,21 +45,31 @@ export function ClientsPage() {
   const importFilter = route.useSearch({ select: (s) => s.importId ?? null })
   const navigate = route.useNavigate()
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<Tab>(() =>
+  const [storedTab, setTab] = useState<Tab>(() =>
     localStorage.getItem(TAB_STORAGE_KEY) === 'imports' ? 'imports' : 'clients',
   )
   const [deleting, setDeleting] = useState<Client | null>(null)
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   /** The CRM button needs the CRM menu: the modal lists that person's pipelines. */
-  const canUseCrm = hasAccess(useSession(), 'crm')
+  const session = useSession()
+  // Adding clients to a pipeline creates deals: the CRM menu plus CRM › Add/import deals.
+  const canUseCrm = hasAccess(session, 'crm') && hasAccess(session, 'crm.add')
+  // The role's Clients actions (docs/role-permissions.md).
+  const canAdd = hasAccess(session, 'clients.add')
+  const canImport = hasAccess(session, 'clients.import')
+  const canDelete = hasAccess(session, 'clients.delete')
+  // Select actions: the select circles and what a selection can do (CRM, bulk delete).
+  const canSelect = hasAccess(session, 'clients.select')
+  // Without Imports there is only the Clients list: no tabs at all.
+  const tab: Tab = canImport ? storedTab : 'clients'
   const [addingToCrm, setAddingToCrm] = useState(false)
   /** Imports tab › Move to CRM: that import's clients, separate from the Clients tab selection. */
   const [importToCrm, setImportToCrm] = useState<string[] | null>(null)
 
   useEffect(() => {
-    localStorage.setItem(TAB_STORAGE_KEY, tab)
-  }, [tab])
+    localStorage.setItem(TAB_STORAGE_KEY, storedTab)
+  }, [storedTab])
   const tabsId = useId()
   const clientsTabId = `${tabsId}-clients-tab`
   const importsTabId = `${tabsId}-imports-tab`
@@ -77,13 +80,7 @@ export function ClientsPage() {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
     const next: Tab =
-      event.key === 'Home'
-        ? 'clients'
-        : event.key === 'End'
-          ? 'imports'
-          : tab === 'clients'
-            ? 'imports'
-            : 'clients'
+      event.key === 'Home' ? 'clients' : event.key === 'End' ? 'imports' : tab === 'clients' ? 'imports' : 'clients'
     setTab(next)
     document.getElementById(next === 'clients' ? clientsTabId : importsTabId)?.focus()
   }
@@ -140,34 +137,39 @@ export function ClientsPage() {
     <div className="flex w-full flex-col px-5 pb-32 sm:min-h-0 sm:flex-1 sm:px-10 sm:py-10">
       <h1 className="sr-only">Clients</h1>
       <div className="sticky top-header z-20 -mx-5 flex h-header items-center justify-between gap-2 border-b border-line bg-canvas/90 px-5 backdrop-blur-sm sm:static sm:mx-0 sm:h-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
-        <div
-          role="tablist"
-          aria-label="Client sections"
-          onKeyDown={onTabKeyDown}
-          className="flex shrink-0 gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
-        >
-          <TabButton
-            id={clientsTabId}
-            controls={clientsPanelId}
-            selected={tab === 'clients'}
-            onSelect={() => setTab('clients')}
+        {canImport ? (
+          <div
+            role="tablist"
+            aria-label="Client sections"
+            onKeyDown={onTabKeyDown}
+            className="flex shrink-0 gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
           >
-            Clients
-          </TabButton>
-          <TabButton
-            id={importsTabId}
-            controls={importsPanelId}
-            selected={tab === 'imports'}
-            onSelect={() => setTab('imports')}
-          >
-            Imports
-          </TabButton>
-        </div>
+            <TabButton
+              id={clientsTabId}
+              controls={clientsPanelId}
+              selected={tab === 'clients'}
+              onSelect={() => setTab('clients')}
+            >
+              Clients
+            </TabButton>
+            <TabButton
+              id={importsTabId}
+              controls={importsPanelId}
+              selected={tab === 'imports'}
+              onSelect={() => setTab('imports')}
+            >
+              Imports
+            </TabButton>
+          </div>
+        ) : (
+          <span />
+        )}
         <div className="flex items-center gap-2">
-          {tab === 'clients' && selected.size > 0 ? (
+          {tab === 'clients' && canSelect && selected.size > 0 ? (
             /* With a selection: Select (N) ▾, then CRM, then Delete. */
             <>
               <ClientSelectionMenu
+                withImports={canImport}
                 selected={selected}
                 onChange={setSelected}
                 pageIds={data?.items.map((client) => client.id) ?? []}
@@ -188,15 +190,17 @@ export function ClientsPage() {
                   </span>
                 </Button>
               )}
-              <Button
-                variant="danger"
-                onClick={() => setConfirmBulkDelete(true)}
-                aria-label={`Delete ${selected.size} selected clients`}
-                title={`Delete ${selected.size} selected clients`}
-                className="w-9 shrink-0 px-0!"
-              >
-                <Trash2 size={16} strokeWidth={2} className="shrink-0" aria-hidden />
-              </Button>
+              {canDelete && (
+                <Button
+                  variant="danger"
+                  onClick={() => setConfirmBulkDelete(true)}
+                  aria-label={`Delete ${selected.size} selected clients`}
+                  title={`Delete ${selected.size} selected clients`}
+                  className="w-9 shrink-0 px-0!"
+                >
+                  <Trash2 size={16} strokeWidth={2} className="shrink-0" aria-hidden />
+                </Button>
+              )}
             </>
           ) : (
             <>
@@ -212,10 +216,13 @@ export function ClientsPage() {
                   >
                     <Search size={16} strokeWidth={2} className="shrink-0" aria-hidden />
                   </Button>
-                  <ImportFilterMenu value={importFilter} onChange={changeImportFilter} />
+                  {canImport && <ImportFilterMenu value={importFilter} onChange={changeImportFilter} />}
                 </>
               )}
-              <AddClientMenu onForm={() => setAdding(true)} onImport={() => setImporting(true)} />
+              <AddClientMenu
+                onForm={canAdd ? () => setAdding(true) : undefined}
+                onImport={canImport ? () => setImporting(true) : undefined}
+              />
             </>
           )}
         </div>
@@ -224,15 +231,13 @@ export function ClientsPage() {
       {tab === 'clients' ? (
         <div
           id={clientsPanelId}
-          role="tabpanel"
-          aria-labelledby={clientsTabId}
+          role={canImport ? 'tabpanel' : undefined}
+          aria-labelledby={canImport ? clientsTabId : undefined}
           /* The surface, rounding and shadow belong to the table. With nothing
              to list they come off, so the empty state sits on the canvas
              instead of inside a container pretending to be a table. */
           className={`mt-4 flex flex-col sm:min-h-72 sm:flex-1 ${
-            panelIsEmpty
-              ? 'min-h-[60vh]'
-              : 'min-h-[70vh] sm:overflow-hidden sm:rounded-xl sm:bg-surface sm:shadow-lift'
+            panelIsEmpty ? 'min-h-[60vh]' : 'min-h-[70vh] sm:overflow-hidden sm:rounded-xl sm:bg-surface sm:shadow-lift'
           }`}
         >
           {/* Phones: one card per client. Tablet and up: one panel holding the table. */}
@@ -253,7 +258,7 @@ export function ClientsPage() {
           ) : data.total === 0 ? (
             /* Nothing to list: no table headers, no empty rows, no pagination. */
             <ClientsEmpty
-              onAdd={() => setAdding(true)}
+              onAdd={canAdd ? () => setAdding(true) : undefined}
               title={importFilter ? 'Nothing in this import' : q ? 'No clients match' : undefined}
               description={
                 importFilter
@@ -271,14 +276,16 @@ export function ClientsPage() {
               >
                 {data.items.map((client) => (
                   <li key={client.id} className="relative rounded-xl bg-surface p-4 shadow-lift">
-                    <div className="absolute top-3 right-3">
-                      <SelectClientButton
-                        client={client}
-                        selected={selected.has(client.id)}
-                        onToggle={toggleSelected}
-                      />
-                    </div>
-                    <div className="flex items-start gap-3 pr-8">
+                    {canSelect && (
+                      <div className="absolute top-3 right-3">
+                        <SelectClientButton
+                          client={client}
+                          selected={selected.has(client.id)}
+                          onToggle={toggleSelected}
+                        />
+                      </div>
+                    )}
+                    <div className={`flex items-start gap-3 ${canSelect ? 'pr-8' : ''}`}>
                       <ContactTile />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-ink">{client.name}</p>
@@ -290,7 +297,7 @@ export function ClientsPage() {
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3 text-label text-ink-2">
                       <span className="text-caption text-ink-3 tabular-nums">Added {addedOn(client.createdAt)}</span>
                       <div className="ml-auto flex items-center gap-2">
-                        <DeleteClientButton client={client} onDelete={setDeleting} />
+                        {canDelete && <DeleteClientButton client={client} onDelete={setDeleting} />}
                         <Button
                           size="sm"
                           variant="secondary"
@@ -311,9 +318,11 @@ export function ClientsPage() {
                 <table className="w-full table-fixed text-left text-body">
                   <thead className="sticky top-0 z-10 bg-surface text-caption font-medium text-ink-3">
                     <tr className="bg-canvas/60 shadow-[inset_0_-1px_0_var(--line-strong)]">
-                      <th scope="col" className="w-9 py-2.5 pl-4 pr-1">
-                        <span className="sr-only">Select</span>
-                      </th>
+                      {canSelect && (
+                        <th scope="col" className="w-9 py-2.5 pl-4 pr-1">
+                          <span className="sr-only">Select</span>
+                        </th>
+                      )}
                       <th scope="col" className="w-[24%] px-4 py-2.5 font-medium">
                         Name
                       </th>
@@ -334,14 +343,16 @@ export function ClientsPage() {
                   <tbody>
                     {data.items.map((client) => (
                       <tr key={client.id} className="border-b border-line">
-                        <td className="py-3 pl-4 pr-1">
-                          <SelectClientButton
-                            client={client}
-                            selected={selected.has(client.id)}
-                            onToggle={toggleSelected}
-                            compact
-                          />
-                        </td>
+                        {canSelect && (
+                          <td className="py-3 pl-4 pr-1">
+                            <SelectClientButton
+                              client={client}
+                              selected={selected.has(client.id)}
+                              onToggle={toggleSelected}
+                              compact
+                            />
+                          </td>
+                        )}
                         <td className="max-w-0 px-4 py-3">
                           <div className="flex items-center gap-3">
                             <ContactTile />
@@ -361,7 +372,7 @@ export function ClientsPage() {
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-2">
-                            <DeleteClientButton client={client} onDelete={setDeleting} />
+                            {canDelete && <DeleteClientButton client={client} onDelete={setDeleting} />}
                             <Button
                               size="sm"
                               variant="secondary"
@@ -402,12 +413,12 @@ export function ClientsPage() {
           className="mt-4 flex min-h-[60vh] flex-col sm:min-h-72 sm:flex-1"
         >
           <ClientImportsPanel
-            onImport={() => setImporting(true)}
+            onImport={canImport ? () => setImporting(true) : undefined}
             onViewRows={(item) => {
               changeImportFilter(item.id)
               setTab('clients')
             }}
-            onMoveToCrm={canUseCrm ? (_item, ids) => setImportToCrm(ids) : undefined}
+            onMoveToCrm={canUseCrm && canSelect ? (_item, ids) => setImportToCrm(ids) : undefined}
           />
         </div>
       )}
@@ -474,13 +485,7 @@ export function ClientsPage() {
 }
 
 /** Filters the client list by the import that created each row. */
-function ImportFilterMenu({
-  value,
-  onChange,
-}: {
-  value: string | null
-  onChange: (value: string | null) => void
-}) {
+function ImportFilterMenu({ value, onChange }: { value: string | null; onChange: (value: string | null) => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const { data: imports = [] } = useQuery({ ...clientImportsQuery(), enabled: open })
@@ -532,7 +537,9 @@ function ImportFilterMenu({
                 setOpen(false)
               }}
               className={`flex w-full items-center gap-2 px-3 py-2 text-left text-body ${
-                value ? 'text-ink-2 hover:bg-surface-hover hover:text-ink' : 'bg-secondary-soft font-medium text-secondary-text'
+                value
+                  ? 'text-ink-2 hover:bg-surface-hover hover:text-ink'
+                  : 'bg-secondary-soft font-medium text-secondary-text'
               }`}
             >
               <span className="flex-1">All clients</span>
@@ -660,7 +667,11 @@ function TabButton({ id, controls, selected, onSelect, children }: TabButtonProp
 }
 
 /** Add client entry points: the form now, spreadsheet import later. */
-function AddClientMenu({ onForm, onImport }: { onForm: () => void; onImport: () => void }) {
+/**
+ * Add client: a menu of Form and Imports when the role has both; with only one,
+ * the button opens it directly; with neither (no Add or Import clients) it's hidden.
+ */
+function AddClientMenu({ onForm, onImport }: { onForm?: () => void; onImport?: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -680,22 +691,25 @@ function AddClientMenu({ onForm, onImport }: { onForm: () => void; onImport: () 
     }
   }, [open])
 
+  const both = Boolean(onForm && onImport)
+  if (!onForm && !onImport) return null
+
   return (
     <div ref={ref} className="relative">
       <Button
         variant="primary"
-        onClick={() => setOpen((current) => !current)}
-        aria-haspopup="menu"
-        aria-expanded={open}
+        onClick={() => (both ? setOpen((current) => !current) : (onForm ?? onImport)?.())}
+        aria-haspopup={both ? 'menu' : 'dialog'}
+        aria-expanded={both ? open : undefined}
         aria-label="Add client"
         title="Add client"
         className="w-9 px-0! sm:w-auto sm:px-3.5!"
       >
         <UserPlus size={16} strokeWidth={2} className="shrink-0" aria-hidden />
         <span className="hidden sm:inline">Add client</span>
-        <ChevronDown size={14} strokeWidth={2} className="hidden shrink-0 sm:inline" aria-hidden />
+        {both && <ChevronDown size={14} strokeWidth={2} className="hidden shrink-0 sm:inline" aria-hidden />}
       </Button>
-      {open && (
+      {open && both && (
         <div
           role="menu"
           aria-label="Add client options"
@@ -706,7 +720,7 @@ function AddClientMenu({ onForm, onImport }: { onForm: () => void; onImport: () 
             role="menuitem"
             onClick={() => {
               setOpen(false)
-              onForm()
+              onForm?.()
             }}
             className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-body text-ink-2 hover:bg-surface-hover hover:text-ink"
           >
@@ -719,7 +733,7 @@ function AddClientMenu({ onForm, onImport }: { onForm: () => void; onImport: () 
             role="menuitem"
             onClick={() => {
               setOpen(false)
-              onImport()
+              onImport?.()
             }}
             className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-body text-ink-2 hover:bg-surface-hover hover:text-ink"
           >

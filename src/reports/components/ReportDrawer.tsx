@@ -1,17 +1,31 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { Clock3, Download, ExternalLink, Pencil, Trash2, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Clock3,
+  Download,
+  ExternalLink,
+  FilePen,
+  MessageSquareText,
+  MessageSquareX,
+  Pencil,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
+import { Loader } from '@/components/Loader'
 import { Detail, Muted, Panel } from '@/components/DetailPanel'
 import { ApiError } from '@/lib/api'
 import {
   REPORTS_KEY,
   createReport,
   deleteReport,
+  reportLogsQuery,
   updateReport,
   updateReportRemarks,
   type Report,
+  type ReportLog,
   type ReportSettings,
 } from '../api'
 import { editableUntil, formatBytes, formatClock, formatDay, formatDayLong, formatStamp } from '../lib/format'
@@ -23,7 +37,8 @@ export type ReportDrawerState = { kind: 'new'; date?: string } | { kind: 'view';
 interface ReportDrawerProps {
   state: ReportDrawerState
   settings: ReportSettings
-  me: { id: string; role: 'owner' | 'manager' | 'staff' }
+  /** `reviewsStaff`: the role has View and review staff reports (remarks on staff members' reports). */
+  me: { id: string; role: 'owner' | 'manager' | 'staff'; reviewsStaff: boolean }
   onClose: () => void
   /** A new report was filed: show it. */
   onCreated: (report: Report) => void
@@ -100,7 +115,29 @@ export function ReportDrawer({ state, settings, me, onClose, onCreated }: Report
   const [dateNotice, setDateNotice] = useState<string | null>(null)
   const newNotice = editing ? dateNotice : null
   const title = newNotice ?? (state?.kind === 'new' ? 'New report' : report ? formatDayLong(report.reportDate) : '')
-  const isOwner = me.role === 'owner'
+  // The Owner remarks on any report; a reviewer on staff members' reports, not their own.
+  const canRemark =
+    me.role === 'owner' || (me.reviewsStaff && report?.createdByRole === 'staff' && report.createdBy !== me.id)
+
+  // Viewing a report: Report and Logs tabs. Each report opens on Report.
+  const [tab, setTab] = useState<'report' | 'logs'>('report')
+  const [tabFor, setTabFor] = useState(report?.id)
+  if (report?.id !== tabFor) {
+    setTabFor(report?.id)
+    setTab('report')
+  }
+  const tabsShown = !!report && !editing
+  const reportTabId = `${titleId}-report-tab`
+  const logsTabId = `${titleId}-logs-tab`
+  const reportPanelId = `${titleId}-report-panel`
+  const logsPanelId = `${titleId}-logs-panel`
+  function onTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 'report' : event.key === 'End' ? 'logs' : tab === 'report' ? 'logs' : 'report'
+    setTab(next)
+    document.getElementById(next === 'report' ? reportTabId : logsTabId)?.focus()
+  }
 
   return (
     <>
@@ -120,22 +157,53 @@ export function ReportDrawer({ state, settings, me, onClose, onCreated }: Report
         {state && (
           <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 border-b border-line px-4 py-3.5">
-              <div className="min-w-0 flex-1">
-                {/* The notice stands alone; otherwise a small caption names the drawer. */}
-                {!newNotice && (
-                  <p className="text-caption text-ink-3">{editing && report ? 'Edit report' : 'Daily report'}</p>
-                )}
-                <h2
-                  id={titleId}
-                  className={
-                    newNotice
-                      ? 'text-body leading-5 font-semibold text-danger/75'
-                      : 'truncate text-title font-semibold tracking-title'
-                  }
-                >
-                  {title}
-                </h2>
-              </div>
+              {tabsShown ? (
+                <>
+                  <h2 id={titleId} className="sr-only">
+                    Daily report, {title}
+                  </h2>
+                  <div
+                    role="tablist"
+                    aria-label="Report sections"
+                    onKeyDown={onTabKeyDown}
+                    className="mr-auto flex shrink-0 gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
+                  >
+                    <TabButton
+                      id={reportTabId}
+                      controls={reportPanelId}
+                      selected={tab === 'report'}
+                      onSelect={() => setTab('report')}
+                    >
+                      Report
+                    </TabButton>
+                    <TabButton
+                      id={logsTabId}
+                      controls={logsPanelId}
+                      selected={tab === 'logs'}
+                      onSelect={() => setTab('logs')}
+                    >
+                      Logs
+                    </TabButton>
+                  </div>
+                </>
+              ) : (
+                <div className="min-w-0 flex-1">
+                  {/* The notice stands alone; otherwise a small caption names the drawer. */}
+                  {!newNotice && (
+                    <p className="text-caption text-ink-3">{editing && report ? 'Edit report' : 'Daily report'}</p>
+                  )}
+                  <h2
+                    id={titleId}
+                    className={
+                      newNotice
+                        ? 'text-body leading-5 font-semibold text-danger/75'
+                        : 'truncate text-title font-semibold tracking-title'
+                    }
+                  >
+                    {title}
+                  </h2>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={close}
@@ -165,16 +233,35 @@ export function ReportDrawer({ state, settings, me, onClose, onCreated }: Report
                   }
                 }}
               />
+            ) : report && tab === 'logs' ? (
+              <div
+                id={logsPanelId}
+                role="tabpanel"
+                aria-labelledby={logsTabId}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <ReportLogs report={report} />
+              </div>
             ) : report ? (
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div
+                id={reportPanelId}
+                role="tabpanel"
+                aria-labelledby={reportTabId}
+                className="flex min-h-0 flex-1 flex-col"
+              >
                 <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-canvas px-4 py-4 [&>*]:shrink-0">
+                  {/* What the header used to say, now at the top of the content. */}
+                  <div className="px-1">
+                    <p className="text-caption text-ink-3">Daily report</p>
+                    <p className="text-title font-semibold tracking-title text-ink">
+                      {formatDayLong(report.reportDate)}
+                    </p>
+                  </div>
                   <Panel title="Report">
                     <Detail label="Date">
                       <span className="tabular-nums">{formatDay(report.reportDate)}</span>
                     </Detail>
-                    <Detail label="Filed by">
-                      {report.createdByName ?? <Muted>Deleted user</Muted>}
-                    </Detail>
+                    <Detail label="Filed by">{report.createdByName ?? <Muted>Deleted user</Muted>}</Detail>
                     <Detail label="Submitted">
                       <span className="tabular-nums">{formatStamp(report.submittedAt)}</span>
                       <SubmittedMarks report={report} />
@@ -228,7 +315,7 @@ export function ReportDrawer({ state, settings, me, onClose, onCreated }: Report
                     </ol>
                   </Panel>
 
-                  {isOwner ? (
+                  {canRemark ? (
                     <Panel title="Remarks" plain>
                       <div className="p-3.5">
                         <textarea
@@ -345,5 +432,105 @@ export function SubmittedMarks({ report }: { report: Report }) {
         </span>
       )}
     </span>
+  )
+}
+
+interface TabButtonProps {
+  id: string
+  controls: string
+  selected: boolean
+  onSelect: () => void
+  children: ReactNode
+}
+
+/** One stop in the recessed control that switches between Report and Logs. */
+function TabButton({ id, controls, selected, onSelect, children }: TabButtonProps) {
+  return (
+    <button
+      type="button"
+      id={id}
+      role="tab"
+      aria-selected={selected}
+      aria-controls={controls}
+      tabIndex={selected ? 0 : -1}
+      onClick={onSelect}
+      className={`flex h-8 min-w-[6rem] items-center justify-center rounded-lg px-3 text-label transition-colors ${
+        selected ? 'btn btn-primary' : 'font-medium text-ink-2 hover:bg-surface-hover hover:text-ink'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+const CHANGE_LABEL = { date: 'date', works: 'works', attachment: 'file' } as const
+
+/** One log line's icon and sentence. History from before logs has no actor or changes. */
+function describe(log: ReportLog): { icon: typeof Send; text: string } {
+  const by = log.actorName ? ` by ${log.actorName}` : ''
+  switch (log.action) {
+    case 'submitted':
+      return { icon: Send, text: `Submitted${by}` }
+    case 'edited': {
+      const changes = log.details.changes?.map((change) => CHANGE_LABEL[change])
+      return { icon: FilePen, text: `Edited${by}${changes?.length ? ` · changed ${changes.join(', ')}` : ''}` }
+    }
+    case 'remarked':
+      return { icon: MessageSquareText, text: `Remarks added${by}` }
+    case 'remarks_cleared':
+      return { icon: MessageSquareX, text: `Remarks cleared${by}` }
+  }
+}
+
+/** The Logs tab: the report's history, oldest first, as a timeline. */
+function ReportLogs({ report }: { report: Report }) {
+  const { data, isPending, isError, refetch } = useQuery(reportLogsQuery(report.id))
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-canvas px-4 py-4">
+      <div className="px-1">
+        <p className="text-caption text-ink-3">Daily report</p>
+        <p className="text-title font-semibold tracking-title text-ink">{formatDayLong(report.reportDate)}</p>
+      </div>
+      {isPending ? (
+        <div className="grid min-h-40 place-items-center">
+          <Loader label="Loading logs" />
+        </div>
+      ) : isError ? (
+        <div className="rounded-xl bg-surface px-3.5 py-4 shadow-lift">
+          <p className="text-body text-ink-2">Couldn’t load the logs.</p>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </div>
+      ) : !data.length ? (
+        <p className="px-1 text-label text-ink-3">Nothing recorded yet.</p>
+      ) : (
+        <ol className="overflow-hidden rounded-xl bg-surface shadow-lift" aria-label="Report history">
+          {data.map((log, index) => {
+            const { icon: Icon, text } = describe(log)
+            const last = index === data.length - 1
+            return (
+              <li key={log.id} className="relative flex gap-3 px-3.5 py-3">
+                {/* The timeline rail joins each icon to the next. */}
+                {!last && <span aria-hidden className="absolute top-10 bottom-0 left-[1.6rem] w-px bg-line" />}
+                <span className="relative grid size-6 shrink-0 place-items-center rounded-full bg-secondary-soft text-secondary-text">
+                  <Icon size={13} strokeWidth={2.2} aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-body text-ink">{text}</p>
+                  <p className="text-caption text-ink-3 tabular-nums">{formatStamp(log.at)}</p>
+                  {log.action === 'remarked' && log.details.remarks && (
+                    <p className="mt-1.5 rounded-lg bg-canvas px-3 py-2 text-label leading-6 break-words whitespace-pre-wrap text-ink-2">
+                      {log.details.remarks}
+                    </p>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </div>
   )
 }

@@ -6,6 +6,8 @@ import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { FormError } from '@/components/FormField'
 import { ApiError } from '@/lib/api'
+import { hasAccess } from '@/lib/access'
+import { useSession } from '@/lib/auth'
 import {
   CLIENTS_KEY,
   CLIENT_IMPORTS_KEY,
@@ -55,6 +57,11 @@ export function ClientImportCard({
       setMovePending(false)
     }
   }
+  const session = useSession()
+  // The role's Clients actions: renaming is editing, so it follows Delete/edit.
+  const canRename = hasAccess(session, 'clients.import') && hasAccess(session, 'clients.delete')
+  const canDelete = hasAccess(session, 'clients.delete')
+  const hasMenu = canRename || canDelete || Boolean(onMoveToCrm)
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(item.name)
@@ -184,7 +191,7 @@ export function ClientImportCard({
           </div>
         </div>
 
-        {!renaming && (
+        {!renaming && hasMenu && (
           <div ref={menuRef} className="absolute top-2.5 right-2.5">
           <button
             type="button"
@@ -202,17 +209,19 @@ export function ClientImportCard({
               aria-label={`${item.name} actions`}
               className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg bg-surface py-1 shadow-dialog"
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false)
-                  startRename()
-                }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-body hover:bg-surface-hover text-ink"
-              >
-                Rename
-              </button>
+              {canRename && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    startRename()
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-body hover:bg-surface-hover text-ink"
+                >
+                  Rename
+                </button>
+              )}
               {onMoveToCrm && (
                 <button
                   type="button"
@@ -232,18 +241,22 @@ export function ClientImportCard({
                   {movePending && <Loader2 size={15} className="shrink-0 animate-spin text-ink-3" aria-hidden />}
                 </button>
               )}
-              <div role="separator" className="my-1 border-t border-line" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false)
-                  setConfirmDelete(true)
-                }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-body hover:bg-surface-hover text-danger"
-              >
-                Delete
-              </button>
+              {canDelete && (
+                <>
+                  {(canRename || onMoveToCrm) && <div role="separator" className="my-1 border-t border-line" />}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setConfirmDelete(true)
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-body hover:bg-surface-hover text-danger"
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
             </div>
           )}
           </div>

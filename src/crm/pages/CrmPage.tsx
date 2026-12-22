@@ -41,12 +41,7 @@ import { DealOptionsMenu } from '../components/DealOptionsMenu'
 import { AddPipelineDrawer } from '../components/AddPipelineDrawer'
 import { ManagePipelinesDrawer } from '../components/ManagePipelinesDrawer'
 import { ManageStageDrawer } from '../components/ManageStageDrawer'
-import {
-  KanbanBoard,
-  type BoardMove,
-  type BoardScrollState,
-  type KanbanBoardHandle,
-} from '../components/KanbanBoard'
+import { KanbanBoard, type BoardMove, type BoardScrollState, type KanbanBoardHandle } from '../components/KanbanBoard'
 import { PipelineSelect } from '../components/PipelineSelect'
 import { SearchDealsDialog } from '../components/SearchDealsDialog'
 import type { BoardColumns, CrmDeal } from '../types'
@@ -77,13 +72,20 @@ function writeStored(key: string, value: string) {
  */
 export function CrmPage() {
   const session = useSession()
-  const { user } = session
-  const canManage = user.role === 'owner' || user.role === 'manager'
-  // The import-based ways to add deals read the client directory, which needs the Clients menu too.
-  const canUseClients = hasAccess(session, 'clients')
+  // What this person's role allows (docs/role-permissions.md). The Actions-tab cards also need the tab.
+  const canSeeActions = hasAccess(session, 'crm.actions')
+  const canManagePipelines = canSeeActions && hasAccess(session, 'crm.pipelines')
+  const canManageStages = canSeeActions && hasAccess(session, 'crm.stages')
+  const canAssign = canSeeActions && hasAccess(session, 'crm.assign')
+  const canTransfer = canSeeActions && hasAccess(session, 'crm.transfer')
+  const canDeleteDeals = hasAccess(session, 'crm.delete')
+  // Add/import deals: the Add deal menu (Form, Existing import, Import data).
+  const canAddDeals = hasAccess(session, 'crm.add')
   const queryClient = useQueryClient()
 
-  const [tab, setTab] = useState<Tab>(() => (readStored(TAB_STORAGE_KEY) === 'actions' ? 'actions' : 'pipeline'))
+  const [storedTab, setTab] = useState<Tab>(() => (readStored(TAB_STORAGE_KEY) === 'actions' ? 'actions' : 'pipeline'))
+  // A role without the Actions tab always lands on the board, even if the tab was remembered.
+  const tab: Tab = canSeeActions ? storedTab : 'pipeline'
   const [selectedPipelineId, setSelectedPipelineId] = useState(() => readStored(CRM_PIPELINE_STORAGE_KEY) ?? '')
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -177,7 +179,7 @@ export function CrmPage() {
   const actionsPanelId = `${tabsId}-actions-panel`
 
   function onTabKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    if (!canSeeActions || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
     const next: Tab =
       event.key === 'Home' ? 'pipeline' : event.key === 'End' ? 'actions' : tab === 'pipeline' ? 'actions' : 'pipeline'
@@ -347,8 +349,7 @@ export function CrmPage() {
 
   const moveMutation = useMutation({
     mutationKey: CRM_MOVE_KEY,
-    mutationFn: (move: BoardMove & { pipelineId: string }) =>
-      moveCrmDeal(move.dealId, move.stageId, move.position),
+    mutationFn: (move: BoardMove & { pipelineId: string }) => moveCrmDeal(move.dealId, move.stageId, move.position),
     onMutate: async ({ pipelineId }) => {
       setMoveError(null)
       await queryClient.cancelQueries({ queryKey: crmBoardKey(pipelineId) })
@@ -367,8 +368,7 @@ export function CrmPage() {
   })
 
   const retryPipelines = () => void queryClient.invalidateQueries({ queryKey: [...CRM_KEY, 'pipelines'] })
-  const retryBoard = () =>
-    void queryClient.invalidateQueries({ queryKey: [...CRM_KEY, 'board', activePipelineId] })
+  const retryBoard = () => void queryClient.invalidateQueries({ queryKey: [...CRM_KEY, 'board', activePipelineId] })
 
   return (
     <>
@@ -400,14 +400,16 @@ export function CrmPage() {
             >
               Pipeline
             </TabButton>
-            <TabButton
-              id={actionsTabId}
-              controls={actionsPanelId}
-              selected={tab === 'actions'}
-              onSelect={() => setTab('actions')}
-            >
-              Actions
-            </TabButton>
+            {canSeeActions && (
+              <TabButton
+                id={actionsTabId}
+                controls={actionsPanelId}
+                selected={tab === 'actions'}
+                onSelect={() => setTab('actions')}
+              >
+                Actions
+              </TabButton>
+            )}
           </div>
 
           <div className="ml-auto flex items-center gap-2">
@@ -426,52 +428,37 @@ export function CrmPage() {
                     <Search size={16} strokeWidth={2} aria-hidden />
                   </Button>
                 )}
-                <SelectDealsButton
-                  selecting={selecting}
-                  count={selected.size}
-                  disabled={!pipeline}
-                  onToggle={() => (selecting ? stopSelecting() : setSelecting(true))}
-                  onClear={stopSelecting}
-                  onDelete={() => setConfirmingDelete(true)}
-                  onTransfer={
-                    canManage
-                      ? (action) => {
-                          setTransferAction(action)
-                          setTransferIds([...selected])
-                          setTransferringDeals(true)
-                        }
-                      : undefined
-                  }
-                />
-                {!selecting &&
-                  (canUseClients ? (
-                    <AddDealMenu
-                      disabled={!pipeline || !firstStage}
-                      onForm={() => setAdding(true)}
-                      onExistingImport={() => setAddingFromImports(true)}
-                      onImportData={() => setImportingData(true)}
-                    />
-                  ) : (
-                    <Button
-                      variant="primary"
-                      onClick={() => setAdding(true)}
-                      aria-haspopup="dialog"
-                      aria-label="Add a deal"
-                      title="Add a deal"
-                      disabled={!pipeline || !firstStage}
-                      className="w-9 px-0! sm:w-auto sm:px-3.5!"
-                    >
-                      <Plus size={16} strokeWidth={2.25} aria-hidden className="shrink-0" />
-                      <span className="hidden sm:inline">Add deal</span>
-                    </Button>
-                  ))}
+                {(canTransfer || canDeleteDeals) && (
+                  <SelectDealsButton
+                    selecting={selecting}
+                    count={selected.size}
+                    disabled={!pipeline}
+                    onToggle={() => (selecting ? stopSelecting() : setSelecting(true))}
+                    onClear={stopSelecting}
+                    onDelete={canDeleteDeals ? () => setConfirmingDelete(true) : undefined}
+                    onTransfer={
+                      canTransfer
+                        ? (action) => {
+                            setTransferAction(action)
+                            setTransferIds([...selected])
+                            setTransferringDeals(true)
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+                {/* Add/import deals governs the whole button; with it, every way in shows. */}
+                {!selecting && canAddDeals && (
+                  <AddDealMenu
+                    disabled={!pipeline || !firstStage}
+                    onForm={() => setAdding(true)}
+                    onExistingImport={() => setAddingFromImports(true)}
+                    onImportData={() => setImportingData(true)}
+                  />
+                )}
               </>
             )}
-            <PipelineSelect
-              pipelines={pipelines}
-              value={pipeline?.id ?? ''}
-              onChange={changePipeline}
-            />
+            <PipelineSelect pipelines={pipelines} value={pipeline?.id ?? ''} onChange={changePipeline} />
             {tab === 'pipeline' && (
               <div className="hidden items-center gap-1.5 sm:flex">
                 <Button
@@ -518,24 +505,20 @@ export function CrmPage() {
             ) : !pipeline ? (
               <div className="grid min-h-72 flex-1 place-items-center px-6 text-center">
                 <div className="max-w-sm">
-                  {canManage ? (
+                  {canManagePipelines ? (
                     <>
                       <h2 className="text-title font-semibold tracking-title text-ink">No pipelines yet</h2>
-                      <p className="mt-1.5 text-body text-ink-2">
-                        Create one to start tracking deals and clients.
-                      </p>
+                      <p className="mt-1.5 text-body text-ink-2">Create one to start tracking deals and clients.</p>
                     </>
                   ) : (
                     <>
                       <h2 className="text-title font-semibold tracking-title text-ink">
                         You haven’t been added to a pipeline yet
                       </h2>
-                      <p className="mt-1.5 text-body text-ink-2">
-                        Ask an owner or manager to give you access to one.
-                      </p>
+                      <p className="mt-1.5 text-body text-ink-2">Ask an owner or manager to give you access to one.</p>
                     </>
                   )}
-                  {canManage && (
+                  {canManagePipelines && (
                     <Button variant="primary" className="mt-4" onClick={() => setCreatingPipeline(true)}>
                       Create pipeline
                     </Button>
@@ -562,35 +545,32 @@ export function CrmPage() {
                   </div>
                 )}
                 {moveError && (
-                  <div
-                    role="alert"
-                    className="mb-3 rounded-lg bg-danger-soft px-3 py-2.5 text-label text-danger"
-                  >
+                  <div role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2.5 text-label text-danger">
                     {moveError}
                   </div>
                 )}
                 {/* The board slot: takes the height left and gives the board a fixed box to fill. */}
                 <div className="relative sm:min-h-0 sm:flex-1">
-                <KanbanBoard
-                  ref={board}
-                  stages={stages}
-                  columns={columns}
-                  onColumnsChange={updateColumns}
-                  totals={boardQuery.data?.totals}
-                  onMove={(move) => moveMutation.mutate({ ...move, pipelineId: activePipelineId })}
-                  onDraggingChange={onDraggingChange}
-                  onView={setViewing}
-                  onOptions={openDealMenu}
-                  onLoadMore={onLoadMore}
-                  loadingStages={loadingStages}
-                  failedStages={failedStages}
-                  selectable={selecting}
-                  selectedIds={selected}
-                  onToggleSelect={toggleSelected}
-                  dragDisabled={selecting}
-                  highlightedId={highlightedId}
-                  onScrollStateChange={setScroll}
-                />
+                  <KanbanBoard
+                    ref={board}
+                    stages={stages}
+                    columns={columns}
+                    onColumnsChange={updateColumns}
+                    totals={boardQuery.data?.totals}
+                    onMove={(move) => moveMutation.mutate({ ...move, pipelineId: activePipelineId })}
+                    onDraggingChange={onDraggingChange}
+                    onView={setViewing}
+                    onOptions={canTransfer || canDeleteDeals ? openDealMenu : undefined}
+                    onLoadMore={onLoadMore}
+                    loadingStages={loadingStages}
+                    failedStages={failedStages}
+                    selectable={selecting}
+                    selectedIds={selected}
+                    onToggleSelect={toggleSelected}
+                    dragDisabled={selecting}
+                    highlightedId={highlightedId}
+                    onScrollStateChange={setScroll}
+                  />
                 </div>
               </>
             )}
@@ -599,13 +579,16 @@ export function CrmPage() {
           <div id={actionsPanelId} role="tabpanel" aria-labelledby={actionsTabId} className="mt-5">
             <CrmActions
               pipelineName={pipeline?.name ?? 'No pipeline'}
-              canManage={canManage}
+              canManagePipelines={canManagePipelines}
+              canManageStages={canManageStages}
+              canAssign={canAssign}
+              canTransfer={canTransfer}
               onManagePipelines={() => setManagingPipelines(true)}
               onCreatePipeline={() => setCreatingPipeline(true)}
-              onManageStages={canManage && pipeline ? () => setManagingStages(true) : undefined}
-              onAssignDeals={pipeline ? () => setAssigningDeals(true) : undefined}
+              onManageStages={canManageStages && pipeline ? () => setManagingStages(true) : undefined}
+              onAssignDeals={canAssign && pipeline ? () => setAssigningDeals(true) : undefined}
               onTransferDeals={
-                canManage && pipeline
+                canTransfer && pipeline
                   ? (action) => {
                       setTransferAction(action)
                       setTransferIds(undefined)
@@ -629,7 +612,7 @@ export function CrmPage() {
           deal={viewing}
           pipelineName={pipeline?.name ?? 'this pipeline'}
           stages={stages}
-          canManage={canManage}
+          canManage={canAssign}
           onClose={() => setViewing(null)}
         />
         <AddDealDialog
@@ -644,17 +627,13 @@ export function CrmPage() {
             setNotice(deal.existingClient ? `${deal.name} was already a client, so they were added as a deal.` : null)
           }}
         />
-        <ManageStageDrawer
-          open={managingStages}
-          onOpenChange={setManagingStages}
-          pipelineId={activePipelineId}
-        />
+        <ManageStageDrawer open={managingStages} onOpenChange={setManagingStages} pipelineId={activePipelineId} />
         <DealOptionsMenu
           anchor={dealMenu?.anchor ?? null}
           dealName={dealMenu?.deal.name ?? ''}
           onClose={closeDealMenu}
           onTransfer={
-            canManage && dealMenu
+            canTransfer && dealMenu
               ? (action) => {
                   setTransferAction(action)
                   setTransferIds([dealMenu.deal.id])
@@ -662,7 +641,7 @@ export function CrmPage() {
                 }
               : undefined
           }
-          onDelete={() => dealMenu && setDeletingDeal(dealMenu.deal)}
+          onDelete={canDeleteDeals ? () => dealMenu && setDeletingDeal(dealMenu.deal) : undefined}
         />
         <AlertDialog
           open={deletingDeal !== null}
@@ -695,7 +674,7 @@ export function CrmPage() {
           pendingLabel="Deleting…"
           onConfirm={deleteSelected}
         />
-        {pipeline && canManage && (
+        {pipeline && canTransfer && (
           <DealTransferDrawer
             open={transferringDeals}
             onOpenChange={setTransferringDeals}
@@ -712,10 +691,10 @@ export function CrmPage() {
             open={assigningDeals}
             onOpenChange={setAssigningDeals}
             pipeline={{ ...pipeline, stages }}
-            canManage={canManage}
+            canManage={canAssign}
           />
         )}
-        {pipeline && canUseClients && (
+        {pipeline && canAddDeals && (
           <>
             <AddFromImportsDrawer
               open={addingFromImports}
@@ -762,7 +741,7 @@ function LoadFailure({ message, onRetry }: { message: string; onRetry: () => voi
 }
 
 /**
- * Add deal for people who can also open Clients: one button with three ways in.
+ * Add deal (CRM › Add/import deals): one button with three ways in.
  * Form is the single-deal dialog; Existing import adds whole imports' clients;
  * Import data runs the Excel import and adds what it creates.
  */
@@ -872,12 +851,21 @@ interface SelectDealsButtonProps {
   disabled: boolean
   onToggle: () => void
   onClear: () => void
-  onDelete: () => void
-  /** Select › Move / Add to pipeline; absent for staff (Owner and managers only). */
+  /** Select › Delete; absent without the Delete deals permission. */
+  onDelete?: () => void
+  /** Select › Move / Add to pipeline; absent without the Move and add permission. */
   onTransfer?: (action: TransferAction) => void
 }
 
-function SelectDealsButton({ selecting, count, disabled, onToggle, onClear, onDelete, onTransfer }: SelectDealsButtonProps) {
+function SelectDealsButton({
+  selecting,
+  count,
+  disabled,
+  onToggle,
+  onClear,
+  onDelete,
+  onTransfer,
+}: SelectDealsButtonProps) {
   const [open, setOpen] = useState(false)
   const hasSelection = count > 0
   const [wasSplit, setWasSplit] = useState(selecting && hasSelection)
@@ -923,9 +911,7 @@ function SelectDealsButton({ selecting, count, disabled, onToggle, onClear, onDe
           title="Select deals"
           className={`flex h-full items-center px-3.5! ${split ? 'rounded-l-lg' : 'rounded-lg'}`}
         >
-          <span className="hidden tabular-nums sm:inline">
-            Select{hasSelection ? ` (${count})` : ''}
-          </span>
+          <span className="hidden tabular-nums sm:inline">Select{hasSelection ? ` (${count})` : ''}</span>
         </button>
         {split && (
           <>
@@ -963,7 +949,7 @@ function SelectDealsButton({ selecting, count, disabled, onToggle, onClear, onDe
                   { label: 'Add to pipeline', onSelect: () => onTransfer('copy') },
                 ]
               : []),
-            { label: 'Delete', onSelect: onDelete },
+            ...(onDelete ? [{ label: 'Delete', onSelect: onDelete }] : []),
           ].map(({ label, onSelect }) => (
             <li key={label} role="none">
               <button
@@ -1043,27 +1029,10 @@ function ComputerIllustration() {
         strokeWidth="1.5"
       />
       <g clipPath="url(#crm-screen)">
-        <path
-          d="M44 70c26-18 48-22 72-8s44 12 80-6v26H44z"
-          fill="var(--secondary-soft)"
-          opacity="0.55"
-        />
-        <path
-          d="M44 76c26-14 50-16 76-4s42 10 76-4"
-          stroke="var(--line)"
-          strokeWidth="1.5"
-          opacity="0.8"
-        />
+        <path d="M44 70c26-18 48-22 72-8s44 12 80-6v26H44z" fill="var(--secondary-soft)" opacity="0.55" />
+        <path d="M44 76c26-14 50-16 76-4s42 10 76-4" stroke="var(--line)" strokeWidth="1.5" opacity="0.8" />
       </g>
-      <rect
-        x="104"
-        y="96"
-        width="32"
-        height="8"
-        fill="var(--surface)"
-        stroke="var(--line-strong)"
-        strokeWidth="1.5"
-      />
+      <rect x="104" y="96" width="32" height="8" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="1.5" />
       <path
         d="M72 104h96l8 10H64z"
         fill="var(--surface)"

@@ -1,5 +1,5 @@
 import { useDroppable } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { CrmDeal, CrmStage } from '../types'
@@ -29,6 +29,9 @@ export interface KanbanColumnProps {
   /** A card is being dragged: wait. Loading mid-drag races the move that hasn't saved yet. */
   loadPaused?: boolean
 }
+
+/** Cards never slide aside while one is held; the board rearranges them on the drop. */
+const stayPut: SortingStrategy = () => null
 
 /** Start the next page this far before the bottom, so scrolling rarely meets the loader. */
 const LOAD_AHEAD = '0px 0px 600px 0px'
@@ -130,7 +133,7 @@ export const KanbanColumn = memo(function KanbanColumn({
           isOver ? 'border-line-strong bg-surface-hover/60' : 'border-line bg-surface/40'
         }`}
       >
-        <SortableContext id={stage.id} items={ids} strategy={verticalListSortingStrategy}>
+        <SortableContext id={stage.id} items={ids} strategy={stayPut}>
           {deals.length ? (
             <ul className="flex flex-col gap-2.5" aria-label={`${stage.name} deals`}>
               {deals.map((deal) => (

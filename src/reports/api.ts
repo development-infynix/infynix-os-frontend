@@ -9,6 +9,8 @@ export interface Report {
   /** Null when the author's account was deleted. */
   createdBy: string | null
   createdByName: string | null
+  /** The author's role now; null once deleted. */
+  createdByRole: 'owner' | 'manager' | 'staff' | null
   submittedAt: string
   updatedAt: string
   editedAt: string | null
@@ -170,6 +172,25 @@ export const createReport = (body: ReportInput) =>
 
 export const updateReport = (id: string, body: ReportInput) =>
   api<Report>(`/reports/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+
+/** One line of a report's history, for the drawer's Logs tab. */
+export interface ReportLog {
+  id: string
+  action: 'submitted' | 'edited' | 'remarked' | 'remarks_cleared'
+  /** edited: what changed (absent for edits from before logs were kept); remarked: the text set. */
+  details: { changes?: ('date' | 'works' | 'attachment')[]; remarks?: string }
+  actorId: string | null
+  /** The actor's name now; null when deleted or not recorded. */
+  actorName: string | null
+  at: string
+}
+
+/** Under REPORTS_KEY, so every report change refreshes the logs too. */
+export const reportLogsQuery = (id: string) =>
+  queryOptions({
+    queryKey: [...REPORTS_KEY, 'logs', id],
+    queryFn: () => api<{ items: ReportLog[] }>(`/reports/${id}/logs`).then((r) => r.items),
+  })
 
 export const updateReportRemarks = (id: string, remarks: string | null) =>
   api<Report>(`/reports/${id}/remarks`, { method: 'PATCH', body: JSON.stringify({ remarks }) })

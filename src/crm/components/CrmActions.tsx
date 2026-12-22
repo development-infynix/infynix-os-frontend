@@ -77,15 +77,18 @@ const ACTIONS: CrmAction[] = [
 interface CrmActionsProps {
   /** The selected pipeline's name, tagged on the cards that act on it. */
   pipelineName: string
-  /** Owners and managers get the Manage / Create menu on the Manage pipeline card. */
-  canManage?: boolean
+  /** The role's permissions for each card; a card the role lacks is hidden. */
+  canManagePipelines?: boolean
+  canManageStages?: boolean
+  canAssign?: boolean
+  canTransfer?: boolean
   onManagePipelines?: () => void
   onCreatePipeline?: () => void
   /** Opens the stage drawer for the selected pipeline; absent when unavailable. */
   onManageStages?: () => void
-  /** Opens the Assign deals drawer (read-only for staff); absent without a pipeline. */
+  /** Opens the Assign deals drawer; absent without a pipeline. */
   onAssignDeals?: () => void
-  /** Opens the Deal transfer drawer set to Add or Move (Owner and managers); absent otherwise. */
+  /** Opens the Deal transfer drawer set to Add or Move; absent without a pipeline. */
   onTransferDeals?: (action: 'copy' | 'move') => void
   /** False when there are no pipelines yet: Manage has nothing to manage. */
   hasPipelines?: boolean
@@ -104,7 +107,10 @@ interface CardMenuItem {
 /** The Actions tab: one card per pipeline setting. */
 export function CrmActions({
   pipelineName,
-  canManage = false,
+  canManagePipelines = false,
+  canManageStages = false,
+  canAssign = false,
+  canTransfer = false,
   onManagePipelines,
   onCreatePipeline,
   onManageStages,
@@ -113,7 +119,7 @@ export function CrmActions({
   hasPipelines = false,
 }: CrmActionsProps) {
   const pipelineMenu: CardMenuItem[] | undefined =
-    canManage && onManagePipelines && onCreatePipeline
+    canManagePipelines && onManagePipelines && onCreatePipeline
       ? [
           {
             label: 'Manage',
@@ -131,9 +137,18 @@ export function CrmActions({
         { label: 'Move to pipeline', icon: ArrowLeftRight, onSelect: () => onTransferDeals('move') },
       ]
     : undefined
+  // Each card shows only when the role has its permission; the two placeholders always show.
+  const allowed: Record<CrmActionKey, boolean> = {
+    'manage-pipeline': canManagePipelines,
+    'manage-stages': canManageStages,
+    'assign-deals': canAssign,
+    'deal-transfer': canTransfer,
+    'payment-actions': true,
+    'qualification-actions': true,
+  }
   return (
     <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3" aria-label="Pipeline actions">
-      {ACTIONS.map((action) => (
+      {ACTIONS.filter((action) => allowed[action.key]).map((action) => (
         <li key={action.key} className="flex">
           <ActionCard
             action={action}

@@ -37,6 +37,8 @@ export function NewEventMenu({ types, onPick, label = 'New event', iconOnly = fa
     }
   }, [open])
 
+  // A role that can't create anything gets no button.
+  if (types.length === 0) return null
   if (types.length === 1) {
     const single = `${label === 'New event' ? 'New' : label} ${TYPE_LABEL[types[0]].toLowerCase()}`
     return (

@@ -8,30 +8,41 @@ interface CalendarEmptyProps {
   onCreate: (type: CalendarEventType) => void
 }
 
+const DRAWING_LABEL: Record<CalendarEventType, string> = {
+  meeting: 'Schedule a meeting on this day',
+  announcement: 'Post an announcement on this day',
+  task: 'Create a task on this day',
+}
+
 /**
  * A day with nothing on it. Drawn rather than written, like the clients and
  * reports empty states: the drawing itself schedules something on this day,
  * and Create below offers each type, like New event at the top.
  */
 export function CalendarEmpty({ types, onCreate }: CalendarEmptyProps) {
-  // Meetings first: everyone can schedule one; announcements are owner/manager only.
+  // Meetings first when the role can schedule them; the drawing starts the first type.
   const ordered = types.includes('meeting') ? ['meeting' as const, ...types.filter((t) => t !== 'meeting')] : types
+  const first = ordered[0]
   return (
     <div className="grid flex-1 place-items-center px-5 py-8 text-center">
       <div className="max-w-xs">
         <IllustrationButton
-          label={ordered[0] === 'meeting' ? 'Schedule a meeting on this day' : 'Post an announcement on this day'}
-          onClick={() => onCreate(ordered[0])}
+          label={first ? DRAWING_LABEL[first] : ''}
+          onClick={first ? () => onCreate(first) : undefined}
         >
           <CalendarIllustration />
         </IllustrationButton>
         <h3 className="mt-4 text-title font-semibold tracking-title text-ink">Nothing scheduled</h3>
         <p className="mx-auto mt-1.5 max-w-[30ch] text-body text-ink-2">
-          This day is free. Add something and it will show up here for everyone it’s meant for.
+          {first
+            ? 'This day is free. Add something and it will show up here for everyone it’s meant for.'
+            : 'This day is free.'}
         </p>
-        <div className="mt-4">
-          <NewEventMenu types={ordered} onPick={onCreate} label="Create" align="center" />
-        </div>
+        {first && (
+          <div className="mt-4">
+            <NewEventMenu types={ordered} onPick={onCreate} label="Create" align="center" />
+          </div>
+        )}
       </div>
     </div>
   )

@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { Clock3, FilePlus2, MessageSquareText, SlidersHorizontal } from 'lucide-react'
+import { Clock3, FilePlus2, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
 import { Pagination } from '@/components/Pagination'
+import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
 import { reportQuery, reportSettingsQuery, reportsPageQuery, type Report } from '../api'
 import { ReportDrawer, type ReportDrawerState } from '../components/ReportDrawer'
@@ -23,10 +24,13 @@ const worksLabel = (n: number) => `${n} ${n === 1 ? 'work' : 'works'}`
  * owner adds remarks and sets the timezone, due time and off days.
  */
 export function ReportsPage() {
-  const { user } = useSession()
-  const me = { id: user.id, role: user.role }
-  const seesAll = user.role === 'owner' || user.role === 'manager'
-  const isOwner = user.role === 'owner'
+  const session = useSession()
+  const { user } = session
+  const me = { id: user.id, role: user.role, reviewsStaff: hasAccess(session, 'reports.view_staff') }
+  // The role's Reports permissions (docs/role-permissions.md).
+  const seesAll = hasAccess(session, 'reports.view_staff')
+  const canPost = hasAccess(session, 'reports.post')
+  const canEditSettings = hasAccess(session, 'reports.settings')
 
   const page = route.useSearch({ select: (s) => s.page ?? 1 })
   const date = route.useSearch({ select: (s) => s.date ?? null })
@@ -83,28 +87,30 @@ export function ReportsPage() {
         {seesAll && <PersonFilter value={userId} onChange={(id) => setSearch({ userId: id })} />}
         <DateFilter value={date} max={settings?.today} onChange={(d) => setSearch({ date: d })} />
         {/* The wrapper carries the tooltip: a disabled button shows none of its own. */}
-        <span
-          title={offToday ? 'Today is an off day, so no report can be filed.' : undefined}
-          className="order-first mr-auto shrink-0 sm:order-none sm:mr-0"
-        >
-          <Button
-            variant="primary"
-            onClick={newReport}
-            disabled={!settings || offToday}
-            aria-haspopup="dialog"
-            aria-describedby={offToday ? 'new-report-off-day' : undefined}
-            className="whitespace-nowrap"
+        {canPost && (
+          <span
+            title={offToday ? 'Today is an off day, so no report can be filed.' : undefined}
+            className="order-first mr-auto shrink-0 sm:order-none sm:mr-0"
           >
-            <FilePlus2 size={16} strokeWidth={2} className="shrink-0" aria-hidden />
-            New report
-          </Button>
-          {offToday && (
-            <span id="new-report-off-day" className="sr-only">
-              Today is an off day, so no report can be filed.
-            </span>
-          )}
-        </span>
-        {isOwner && settings && (
+            <Button
+              variant="primary"
+              onClick={newReport}
+              disabled={!settings || offToday}
+              aria-haspopup="dialog"
+              aria-describedby={offToday ? 'new-report-off-day' : undefined}
+              className="whitespace-nowrap"
+            >
+              <FilePlus2 size={16} strokeWidth={2} className="shrink-0" aria-hidden />
+              New report
+            </Button>
+            {offToday && (
+              <span id="new-report-off-day" className="sr-only">
+                Today is an off day, so no report can be filed.
+              </span>
+            )}
+          </span>
+        )}
+        {canEditSettings && settings && (
           <Button
             variant="secondary"
             onClick={() => setSettingsOpen(true)}
@@ -155,7 +161,7 @@ export function ReportsPage() {
                   ? 'Daily reports from your team will appear here as they’re filed.'
                   : 'File a report at the end of each day: what you worked on, one work at a time.'
               }
-              onNew={settings && !offToday ? newReport : undefined}
+              onNew={canPost && settings && !offToday ? newReport : undefined}
               newLabel="New report"
             />
           )
@@ -199,7 +205,7 @@ export function ReportsPage() {
           onCreated={(report) => setDrawer({ kind: 'view', report })}
         />
       )}
-      {isOwner && settings && (
+      {canEditSettings && settings && (
         <ReportSettingsModal open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} />
       )}
     </div>
@@ -256,12 +262,6 @@ function ReportCard({ report, seesAll, onView }: { report: Report; seesAll: bool
         </div>
       </div>
 
-      {report.remarks && (
-        <p className="mt-auto flex w-full min-w-0 items-center gap-1.5 pt-3 text-label font-normal text-ink-3">
-          <MessageSquareText size={14} strokeWidth={1.9} aria-hidden className="shrink-0" />
-          <span className="truncate">Remarks added</span>
-        </p>
-      )}
     </button>
   )
 }

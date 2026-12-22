@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Eye, EyeOff, Pencil, Trash2, UserCheck, UserX, X } from 'lucide-react'
+import { Eye, EyeOff, Lock, Pencil, Trash2, UserCheck, UserX, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { FormError, FormField } from '@/components/FormField'
 import { Loader } from '@/components/Loader'
-import { memberAccessQuery, setMemberAccess, type MemberAccess } from '@/lib/access'
+import { itemsForRole, rolesQuery } from '@/lib/access'
 import { ApiError } from '@/lib/api'
 import { changeMyPassword, ROLE_LABEL, sessionQuery, updateMyName, type MemberRole } from '@/lib/auth'
 import { timeAgo } from '@/lib/format'
@@ -20,6 +20,8 @@ interface UserDetailsDrawerProps {
   roles: MemberRole[]
   /** The signed-in owner looking at their own row: no role change, deactivate or delete. */
   isSelf: boolean
+  /** Opens this person's role on the Roles tab, where their permissions are set. */
+  onViewRole?: (role: MemberRole) => void
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -28,11 +30,12 @@ const failure = (error: unknown, fallback: string) =>
   error instanceof ApiError && error.status !== 500 ? error.message : fallback
 
 /**
- * A member in a right-side sheet. The view switches between Details and
- * Permissions tabs; Edit replaces the active panel with a form. Close is
- * top-right, and destructive actions stay pinned at the bottom.
+ * A member in a right-side sheet, with Details and Permissions tabs in the
+ * header. Permissions are read-only: they come from the person's role and are
+ * changed on Admin › Users › Roles. Edit replaces the panel with a form; Close
+ * is top-right, and destructive actions stay pinned at the bottom.
  */
-export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetailsDrawerProps) {
+export function UserDetailsDrawer({ member, onClose, roles, isSelf, onViewRole }: UserDetailsDrawerProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const queryClient = useQueryClient()
@@ -41,6 +44,26 @@ export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetail
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const detailsTabId = `${titleId}-details-tab`
+  const permissionsTabId = `${titleId}-permissions-tab`
+  const detailsPanelId = `${titleId}-details-panel`
+  const permissionsPanelId = `${titleId}-permissions-panel`
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (busy || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const next =
+      event.key === 'Home'
+        ? 'details'
+        : event.key === 'End'
+          ? 'permissions'
+          : activeTab === 'details'
+            ? 'permissions'
+            : 'details'
+    setActiveTab(next)
+    document.getElementById(next === 'details' ? detailsTabId : permissionsTabId)?.focus()
+  }
 
   const open = !!member
   useEffect(() => {
@@ -75,26 +98,6 @@ export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetail
     } finally {
       setBusy(false)
     }
-  }
-
-  const detailsTabId = `${titleId}-details-tab`
-  const permissionsTabId = `${titleId}-permissions-tab`
-  const detailsPanelId = `${titleId}-details-panel`
-  const permissionsPanelId = `${titleId}-permissions-panel`
-
-  function onTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (busy || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-    event.preventDefault()
-    const next =
-      event.key === 'Home'
-        ? 'details'
-        : event.key === 'End'
-          ? 'permissions'
-          : activeTab === 'details'
-            ? 'permissions'
-            : 'details'
-    setActiveTab(next)
-    document.getElementById(next === 'details' ? detailsTabId : permissionsTabId)?.focus()
   }
 
   return (
@@ -133,9 +136,7 @@ export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetail
                     id={detailsTabId}
                     controls={detailsPanelId}
                     selected={activeTab === 'details'}
-                    onSelect={() => {
-                      if (!busy) setActiveTab('details')
-                    }}
+                    onSelect={() => !busy && setActiveTab('details')}
                   >
                     Details
                   </TabButton>
@@ -143,9 +144,7 @@ export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetail
                     id={permissionsTabId}
                     controls={permissionsPanelId}
                     selected={activeTab === 'permissions'}
-                    onSelect={() => {
-                      if (!busy) setActiveTab('permissions')
-                    }}
+                    onSelect={() => !busy && setActiveTab('permissions')}
                   >
                     Permissions
                   </TabButton>
@@ -185,7 +184,17 @@ export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetail
                   setEditing(false)
                 }}
               />
-            ) : activeTab === 'details' ? (
+            ) : activeTab === 'permissions' ? (
+              <div
+                id={permissionsPanelId}
+                role="tabpanel"
+                aria-labelledby={permissionsTabId}
+                tabIndex={0}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <MemberPermissions role={member.role} onViewRole={onViewRole} />
+              </div>
+            ) : (
               <div
                 id={detailsPanelId}
                 role="tabpanel"
@@ -240,10 +249,7 @@ export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetail
                   )}
                   <Button
                     variant="primary"
-                    onClick={() => {
-                      setActiveTab('details')
-                      setEditing(true)
-                    }}
+                    onClick={() => setEditing(true)}
                     disabled={busy}
                     className="ml-auto"
                   >
@@ -263,16 +269,6 @@ export function UserDetailsDrawer({ member, onClose, roles, isSelf }: UserDetail
                     </Button>
                   )}
                 </div>
-              </div>
-            ) : (
-              <div
-                id={permissionsPanelId}
-                role="tabpanel"
-                aria-labelledby={permissionsTabId}
-                tabIndex={0}
-                className="flex min-h-0 flex-1 flex-col"
-              >
-                <PermissionsPanel key={member.id} member={member} onBusyChange={setBusy} />
               </div>
             )}
           </div>
@@ -349,6 +345,114 @@ function TabButton({ id, controls, selected, onSelect, children }: TabButtonProp
   )
 }
 
+/**
+ * The Permissions tab: a read-only summary, deliberately unlike the role
+ * drawer's checklist so it doesn't look editable. It says where the
+ * permissions come from, then lists the menus this person can open with the
+ * actions they may take there as tags, and the menus they can't open.
+ */
+function MemberPermissions({ role, onViewRole }: { role: MemberRole; onViewRole?: (role: MemberRole) => void }) {
+  const { data, isPending, isError, refetch } = useQuery(rolesQuery())
+
+  if (isPending) {
+    return (
+      <div className="grid flex-1 place-items-center bg-canvas">
+        <Loader label="Loading permissions" />
+      </div>
+    )
+  }
+  if (isError) {
+    return (
+      <div className="grid flex-1 place-items-center bg-canvas px-4 text-center">
+        <div>
+          <p className="text-body text-ink-2">Couldn’t load their permissions.</p>
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  const held = new Set(data.roles.find((item) => item.role === role)?.keys ?? [])
+  const items = itemsForRole(data.items, role)
+  const menus = items.filter((item) => item.kind === 'menu')
+  const open = menus.filter((menu) => held.has(menu.key))
+  const closed = menus.filter((menu) => !held.has(menu.key))
+  const actionsOf = (menuKey: string) => items.filter((item) => item.parentKey === menuKey)
+  const isOwner = role === 'owner'
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-canvas px-4 py-4">
+      {/* Where it comes from: the one place to change it. */}
+      <div className="flex items-center gap-3 rounded-xl border border-dashed border-line-strong px-3.5 py-3">
+        <Lock size={16} strokeWidth={2} className="shrink-0 text-ink-3" aria-hidden />
+        <p className="min-w-0 flex-1 text-label text-ink-2">
+          {isOwner ? (
+            'The Owner has every permission. It can’t be changed.'
+          ) : (
+            <>
+              Set by the <span className="font-semibold text-ink">{ROLE_LABEL[role]}</span> role. Change it there and
+              it applies to everyone with the role.
+            </>
+          )}
+        </p>
+        {!isOwner && onViewRole && (
+          <Button size="sm" variant="secondary" className="shrink-0" onClick={() => onViewRole(role)}>
+            Open role
+          </Button>
+        )}
+      </div>
+
+      <h3 className="mt-5 mb-2 px-1 text-caption font-semibold text-ink-2">
+        Can open <span className="font-normal text-ink-3 tabular-nums">· {open.length}</span>
+      </h3>
+      {open.length ? (
+        <dl className="divide-y divide-line overflow-hidden rounded-xl bg-surface shadow-lift">
+          {open.map((menu) => {
+            const actions = actionsOf(menu.key)
+            const allowed = actions.filter((action) => held.has(action.key))
+            return (
+              <div key={menu.key} className="px-3.5 py-3">
+                <dt className="text-body font-medium text-ink">{menu.label}</dt>
+                {actions.length > 0 && (
+                  <dd className="mt-1.5">
+                    {allowed.length ? (
+                      <ul className="flex flex-wrap gap-1.5" aria-label={`What they can do in ${menu.label}`}>
+                        {allowed.map((action) => (
+                          <li
+                            key={action.key}
+                            className="rounded-md bg-secondary-soft px-1.5 py-0.5 text-micro font-semibold text-secondary-text"
+                          >
+                            {action.label}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-caption text-ink-3">View and work only, no extra actions</span>
+                    )}
+                  </dd>
+                )}
+              </div>
+            )
+          })}
+        </dl>
+      ) : (
+        <p className="px-1 text-label text-ink-3">No menus. They can sign in but see nothing.</p>
+      )}
+
+      {closed.length > 0 && (
+        <>
+          <h3 className="mt-5 mb-2 px-1 text-caption font-semibold text-ink-2">
+            No access <span className="font-normal text-ink-3 tabular-nums">· {closed.length}</span>
+          </h3>
+          <p className="px-1 text-label text-ink-3">{closed.map((menu) => menu.label).join(', ')}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 /** One field: a Label-weight label in `--ink-2`, then the value at body size in `--ink`. */
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -363,239 +467,6 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 function RoleTag({ role }: { role: MemberRole }) {
   const tone = role === 'staff' ? 'bg-surface-hover text-ink-2' : 'bg-secondary-soft text-secondary-text'
   return <span className={`rounded-md px-1.5 py-0.5 text-micro font-semibold ${tone}`}>{ROLE_LABEL[role]}</span>
-}
-
-/**
- * The Permissions tab. Owners hold every menu implicitly, so their view is a
- * full-panel statement of that rather than a list of permissions they can't
- * change; for managers and staff each press of Save replaces the whole set.
- * Save is pinned in the footer, where the other drawer views keep their actions.
- */
-function PermissionsPanel({
-  member,
-  onBusyChange,
-}: {
-  member: Member
-  onBusyChange: (busy: boolean) => void
-}) {
-  const isOwner = member.role === 'owner'
-  // Owners hold everything by role, so there is nothing to fetch for them.
-  const { data, isPending, isError, refetch } = useQuery({
-    ...memberAccessQuery(member.id),
-    enabled: !isOwner,
-  })
-
-  if (isOwner) return <OwnerAccessPanel />
-
-  if (isPending) {
-    return (
-      <>
-        <div className="flex-1 overflow-y-auto bg-canvas px-4 py-4">
-          <div className="grid place-items-center rounded-xl bg-surface py-8 shadow-lift">
-            <Loader label="Loading menu access" />
-          </div>
-        </div>
-        <div className="border-t border-line bg-canvas/60 px-5 py-3.5">
-          <p className="text-caption text-ink-3">Loading menu access…</p>
-        </div>
-      </>
-    )
-  }
-
-  if (isError || !data) {
-    return (
-      <>
-        <div className="flex-1 overflow-y-auto bg-canvas px-4 py-4">
-          <div className="rounded-xl bg-surface px-3.5 py-4 shadow-lift">
-            <p className="text-body text-ink-2">Couldn’t load their menu access.</p>
-            <Button size="sm" variant="secondary" className="mt-2" onClick={() => void refetch()}>
-              Try again
-            </Button>
-          </div>
-        </div>
-        <div className="border-t border-line bg-canvas/60 px-5 py-3.5">
-          <p className="text-caption text-ink-3">Menu access unavailable</p>
-        </div>
-      </>
-    )
-  }
-
-  return <AccessEditor member={member} data={data} onBusyChange={onBusyChange} />
-}
-
-/**
- * An owner's Permissions tab: the whole menu set, held by role. No checklist —
- * there is nothing to choose — just the illustration, the reason, and a footer
- * note in place of a Save button that could never enable.
- */
-function OwnerAccessPanel() {
-  return (
-    <>
-      <div className="grid flex-1 place-items-center overflow-y-auto bg-canvas px-6 py-10 text-center">
-        <div>
-          <OwnerAccessIllustration />
-          <p className="mt-5 text-title font-semibold text-ink">Every menu, always on</p>
-          <p className="mx-auto mt-1.5 max-w-[36ch] text-body text-ink-2">
-            Owners hold the whole menu set, so there is nothing to grant here. Open a manager or a
-            staff member to choose theirs.
-          </p>
-        </div>
-      </div>
-      <div className="border-t border-line bg-canvas/60 px-5 py-3.5">
-        <p className="text-caption text-ink-3">
-          Owner access covers every menu and can’t be changed.
-        </p>
-      </div>
-    </>
-  )
-}
-
-/**
- * "Every menu unlocked": a shield on a dashed ring of granted menus. Drawn with
- * the theme tokens so it follows light and dark without a second asset.
- */
-function OwnerAccessIllustration() {
-  const cx = 120
-  const cy = 50
-  const ring = 40
-  const dots = Array.from({ length: 8 }, (_, index) => {
-    const angle = (index * Math.PI) / 4
-    return { x: cx + Math.cos(angle) * ring, y: cy + Math.sin(angle) * ring }
-  })
-
-  return (
-    <svg
-      viewBox="0 0 240 100"
-      aria-hidden
-      className="mx-auto block h-auto w-full max-w-[240px]"
-      fill="none"
-    >
-      <circle cx={cx} cy={cy} r="34" fill="var(--secondary-soft)" />
-      <circle
-        cx={cx}
-        cy={cy}
-        r={ring}
-        stroke="var(--line-strong)"
-        strokeWidth="1.5"
-        strokeDasharray="3 5"
-        strokeLinecap="round"
-      />
-      {dots.map((dot) => (
-        <circle key={`${dot.x}-${dot.y}`} cx={dot.x} cy={dot.y} r="2.6" fill="var(--secondary-text)" opacity="0.55" />
-      ))}
-      <path
-        d="M120 24l22 8v18c0 13-9 24-22 28-13-4-22-15-22-28V32l22-8z"
-        fill="var(--surface)"
-        stroke="var(--secondary)"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M110 50l7 7 14-15"
-        stroke="var(--secondary)"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-/**
- * The checklist and its Save action share one baseline: what the server last
- * confirmed. Save enables only for a real change and "Saved" survives until
- * the next tick changes.
- */
-function AccessEditor({
-  member,
-  data,
-  onBusyChange,
-}: {
-  member: Member
-  data: MemberAccess
-  onBusyChange: (busy: boolean) => void
-}) {
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(data.accessKeys))
-  const [baseline, setBaseline] = useState(() => data.accessKeys.join('|'))
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-
-  const toggle = (key: string) => {
-    setSaved(false)
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
-
-  const orderedKeys = data.items.filter((item) => selected.has(item.key)).map((item) => item.key)
-  const dirty = orderedKeys.join('|') !== baseline
-
-  async function save() {
-    setSaving(true)
-    onBusyChange(true)
-    setError(null)
-    setSaved(false)
-    try {
-      const next = await setMemberAccess(member.id, orderedKeys)
-      setSelected(new Set(next.accessKeys))
-      setBaseline(next.accessKeys.join('|'))
-      setSaved(true)
-    } catch (e) {
-      setError(failure(e, 'Couldn’t save menu access. Try again.'))
-    } finally {
-      setSaving(false)
-      onBusyChange(false)
-    }
-  }
-
-  return (
-    <>
-      <div className="flex-1 overflow-y-auto bg-canvas px-4 py-4">
-        {error && (
-          <div className="mb-3">
-            <FormError message={error} />
-          </div>
-        )}
-        <section className="overflow-hidden rounded-xl bg-surface shadow-lift">
-          <ul className="divide-y divide-line">
-            {data.items.map((item) => (
-              <li key={item.key}>
-                <label className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5 hover:bg-surface-hover">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-secondary"
-                    checked={selected.has(item.key)}
-                    onChange={() => toggle(item.key)}
-                    disabled={saving}
-                  />
-                  <span className="text-body text-ink">{item.label}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-      <div className="flex items-center gap-2 border-t border-line bg-canvas/60 px-5 py-3.5">
-        <p className="text-caption text-ink-3" aria-live="polite">
-          {selected.size} of {data.items.length} menus{saved && !dirty ? ' · Saved' : ''}
-        </p>
-        <Button
-          size="sm"
-          variant="primary"
-          className="ml-auto"
-          onClick={() => void save()}
-          loading={saving}
-          disabled={!dirty}
-        >
-          {saving ? 'Saving…' : 'Save access'}
-        </Button>
-      </div>
-    </>
-  )
 }
 
 interface EditUserFormProps {

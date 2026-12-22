@@ -18,6 +18,8 @@ import {
   type Client,
   type CustomDetailRow,
 } from '@/lib/clients'
+import { hasAccess } from '@/lib/access'
+import { useSession } from '@/lib/auth'
 import { CustomDetailsEditor } from './CustomDetailsEditor'
 
 interface ClientDetailsDrawerProps {
@@ -43,6 +45,8 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // Delete/edit clients and imports: both the Edit and Delete buttons.
+  const canDelete = hasAccess(useSession(), 'clients.delete')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -226,25 +230,29 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
                         </Detail>
                       ))
                     ) : (
-                      <p className="px-3.5 py-4 text-label text-ink-3">No custom details yet. Edit to add some.</p>
+                      <p className="px-3.5 py-4 text-label text-ink-3">
+                        {canDelete ? 'No custom details yet. Edit to add some.' : 'No custom details yet.'}
+                      </p>
                     )}
                   </Panel>
                 </div>
-                <div className="flex items-center gap-2 border-t border-line bg-canvas/60 px-5 py-3.5">
-                  <Button variant="primary" onClick={startEditing} className="ml-auto">
-                    <Pencil size={15} strokeWidth={2} aria-hidden />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => setConfirmDelete(true)}
-                    aria-label={`Delete ${client.name}`}
-                    title="Delete client"
-                    className="w-9 px-0! text-danger"
-                  >
-                    <Trash2 size={16} strokeWidth={2} className="shrink-0" aria-hidden />
-                  </Button>
-                </div>
+                {canDelete && (
+                  <div className="flex items-center gap-2 border-t border-line bg-canvas/60 px-5 py-3.5">
+                    <Button variant="primary" onClick={startEditing} className="ml-auto">
+                      <Pencil size={15} strokeWidth={2} aria-hidden />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => setConfirmDelete(true)}
+                      aria-label={`Delete ${client.name}`}
+                      title="Delete client"
+                      className="w-9 px-0! text-danger"
+                    >
+                      <Trash2 size={16} strokeWidth={2} className="shrink-0" aria-hidden />
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>
