@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   BarChart3,
@@ -21,6 +21,7 @@ import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { hasAccess } from '@/lib/access'
 import { canAdminister, initials, ROLE_LABEL, sessionQuery, signOut, useSession } from '@/lib/auth'
+import { organisationQuery } from '@/lib/organisation'
 
 type NavPath =
   | '/'
@@ -74,6 +75,16 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse }: Sideba
   const session = useSession()
   const { user } = session
   const isAdmin = canAdminister(user.role)
+  // The Owner's avatar is the organisation's logo, when one is uploaded (only the Owner can read it).
+  // Its signed link lasts 15 minutes, so the query refreshes well before that.
+  const { data: organisation } = useQuery({
+    ...organisationQuery(),
+    enabled: isAdmin,
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+  })
+  const [logoFailed, setLogoFailed] = useState<string | null>(null)
+  const logoUrl = isAdmin && organisation?.logo && logoFailed !== organisation.logo.url ? organisation.logo.url : null
   const nav = MAIN_NAV.filter((item) => !item.access || hasAccess(session, item.access))
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -99,7 +110,9 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse }: Sideba
               <span className="truncate font-azonix text-[20px] font-normal uppercase leading-none tracking-[0.04em] text-ink">
                 Agency
               </span>
-              <span className="wordmark-os font-candy-cane text-[26px] font-normal leading-none text-secondary-text">OS</span>
+              <span className="wordmark-os font-candy-cane text-[26px] font-normal leading-none text-secondary-text">
+                OS
+              </span>
             </p>
           </div>
         )}
@@ -127,32 +140,35 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse }: Sideba
         )}
       </div>
 
-      <nav
-        aria-label="Main"
-        className={`flex-1 overflow-y-auto pt-4 ${collapsed ? 'px-2' : 'px-2.5'}`}
-      >
+      <nav aria-label="Main" className={`flex-1 overflow-y-auto pt-4 ${collapsed ? 'px-2' : 'px-2.5'}`}>
         <NavList items={nav} onNavigate={onClose} collapsed={collapsed} />
       </nav>
 
       <div className="border-t border-line">
         {isAdmin && (
-          <nav
-            aria-label="Admin"
-            className={`border-b border-line py-2 ${collapsed ? 'px-2' : 'px-2.5'}`}
-          >
+          <nav aria-label="Admin" className={`border-b border-line py-2 ${collapsed ? 'px-2' : 'px-2.5'}`}>
             <NavList items={ADMIN_NAV} onNavigate={onClose} collapsed={collapsed} />
           </nav>
         )}
         <div className={collapsed ? 'p-2' : 'p-2.5'}>
-          <div
-            className={`flex items-center gap-2.5 rounded-lg p-2 ${collapsed ? 'justify-center px-0' : ''}`}
-          >
+          <div className={`flex items-center gap-2.5 rounded-lg p-2 ${collapsed ? 'justify-center px-0' : ''}`}>
             <span
               aria-hidden
               title={collapsed ? `${user.fullName} (${ROLE_LABEL[user.role]})` : undefined}
-              className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-caption font-semibold text-on-secondary"
+              className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-md text-caption font-semibold ${
+                logoUrl ? 'border border-line bg-surface' : 'bg-secondary text-on-secondary'
+              }`}
             >
-              {initials(user.fullName)}
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt=""
+                  className="size-full object-contain p-0.5"
+                  onError={() => setLogoFailed(logoUrl)}
+                />
+              ) : (
+                initials(user.fullName)
+              )}
             </span>
             {!collapsed && (
               <div className="min-w-0 flex-1">

@@ -15,8 +15,16 @@ export function Panel({
 }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className={`overflow-hidden rounded-xl bg-surface shadow-lift ${className}`}>
-      <h3 id={id} className="border-b border-line bg-canvas/50 px-3.5 py-2 text-caption font-semibold text-ink-2">
+    // Row panels don't clip, so a drop-down in a row (the deal's owner picker) can open past the
+    // panel's edge; the header rounds its own top corners instead.
+    <section
+      aria-labelledby={id}
+      className={`rounded-xl bg-surface shadow-lift ${plain ? 'overflow-hidden' : ''} ${className}`}
+    >
+      <h3
+        id={id}
+        className="rounded-t-xl border-b border-line bg-canvas/50 px-3.5 py-2 text-caption font-semibold text-ink-2"
+      >
         {title}
       </h3>
       {plain ? children : <dl className="divide-y divide-line">{children}</dl>}

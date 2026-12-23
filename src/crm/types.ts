@@ -13,6 +13,13 @@ export interface CrmPipeline {
 }
 
 /** One client's deal in a pipeline: what a kanban card shows. */
+/** A card's active follow-up: its status (failed once its time has passed) and when it's due. */
+export interface CrmDealFollowupBadge {
+  status: 'follow_up' | 'failed' | 'request_cancelation' | 'completed'
+  /** ISO timestamp. */
+  dueAt: string
+}
+
 export interface CrmDeal {
   id: string
   clientId: string
@@ -30,6 +37,100 @@ export interface CrmDeal {
   ownerName: string | null
   /** How the owner was assigned; null when unassigned. */
   assignmentSource: AssignmentRule | null
+  /** The deal's active follow-up (at most one): highlights the card. Null when none. */
+  followup?: CrmDealFollowupBadge | null
+  /** Only on the single-deal fetch (the drawer): the latest remarks. */
+  remarks?: string | null
+  /** Only on the single-deal fetch: the deal this one was copied from, while it exists. */
+  copiedFrom?: { dealId: string; pipelineId: string; pipelineName: string } | null
+}
+
+/** Where a deal was, as a history entry stored it (names as they were then). */
+export interface CrmDealPlace {
+  pipelineId: string
+  pipelineName: string | null
+  stageId: string
+  stageName: string | null
+}
+
+export interface CrmDealPerson {
+  id: string
+  name: string | null
+}
+
+/** One line of a deal's history (backend docs/crm-module.md Part 5). */
+export interface CrmDealLog {
+  id: string
+  action:
+    | 'created'
+    | 'stage_changed'
+    | 'moved'
+    | 'added_to_pipeline'
+    | 'copied_from'
+    | 'owner_changed'
+    | 'remarks_updated'
+    | 'client_edited'
+    | 'followup_scheduled'
+    | 'followup_rescheduled'
+    | 'followup_edited'
+    | 'followup_reassigned'
+    | 'followup_completed'
+    | 'followup_failed'
+    | 'followup_failed_reason'
+    | 'followup_cancelled'
+    | 'followup_reopened'
+    | 'followup_deleted'
+    | 'followup_moved_away'
+    | 'followup_moved_here'
+    | 'followup_cancel_requested'
+    | 'followup_cancel_declined'
+    | 'followup_cancel_withdrawn'
+    | 'followup_approved'
+  actorId: string | null
+  actorName: string | null
+  details: {
+    automatic?: boolean
+    backfilled?: boolean
+    /** A place, a person, or (on `followup_rescheduled`) the old time as an ISO string. */
+    from?: CrmDealPlace | CrmDealPerson | string | null
+    to?: CrmDealPlace | CrmDealPerson | null
+    owner?: CrmDealPerson | null
+    ownerFrom?: CrmDealPerson | null
+    rule?: AssignmentRule | null
+    source?: AssignmentRule | 'access_removed' | null
+    /** On `created`: where the deal came from, and the import's name for imports. */
+    origin?: 'form' | 'clients' | 'import' | null
+    importName?: string | null
+    previous?: string | null
+    cleared?: boolean
+    changes?: {
+      name?: { from: string | null; to: string | null }
+      email?: { from: string | null; to: string | null }
+      phone?: { from: string | null; to: string | null }
+      details?: boolean
+    }
+    /* ---- Follow-up entries (docs/crm-module.md Part 6 F10) ---- */
+    eventId?: string
+    title?: string
+    /** The follow-up time, ISO. */
+    dueAt?: string
+    assignee?: CrmDealPerson | null
+    notes?: string | null
+    remarks?: string | null
+    reason?: string | null
+    /** On `followup_edited`: which of title / notes changed. */
+    fields?: string[]
+    /** On `followup_moved_away` / `followup_moved_here`: the other deal's client. */
+    toClient?: string | null
+    fromClient?: string | null
+  }
+  /** ISO timestamp. */
+  createdAt: string
+}
+
+export interface CrmDealHistoryPage {
+  items: CrmDealLog[]
+  nextCursor: string | null
 }
 
 /** How a pipeline picks owners for new deals, and how a deal's owner was assigned. */

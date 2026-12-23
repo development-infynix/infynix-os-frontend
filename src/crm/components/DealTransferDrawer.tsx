@@ -34,7 +34,7 @@ const NO_TOTALS: Totals = { done: 0, unassigned: 0, missing: 0, skipped: [] }
 
 /**
  * CRM › Actions › Deal transfer › Add to pipeline / Move to pipeline
- * (docs/deal-transfer.md): choose whole stages of this pipeline, then the
+ * (docs/crm-module.md Part 3): choose whole stages of this pipeline, then the
  * target pipeline and landing stage. Runs 500 deals per request with progress.
  */
 export function DealTransferDrawer({
@@ -452,7 +452,7 @@ function StepsStrip({ step }: { step: Step }) {
 
 /**
  * What happens to owners in the target pipeline, from its assignment rule
- * (docs/deal-transfer.md, T5): only Round robin and Single user assign; Creator
+ * (docs/crm-module.md Part 3, T5): only Round robin and Single user assign; Creator
  * and Manual leave transferred deals unassigned.
  */
 function ownerNotice(targetName: string, moving: boolean, rules: AssignmentOverview | undefined): string {

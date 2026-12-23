@@ -30,7 +30,7 @@ export function AddFromImportsDrawer({ open, onOpenChange, pipeline }: AddFromIm
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   /** Bumped on every opening, so the imports list fetches fresh from the server. */
   const [session, setSession] = useState(0)
-  const run = useAddToPipeline()
+  const run = useAddToPipeline({ origin: 'import' })
 
   // Start over each time the drawer opens.
   const [wasOpen, setWasOpen] = useState(open)

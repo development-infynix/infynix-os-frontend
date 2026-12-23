@@ -14,6 +14,8 @@ import {
   distributeCrmDeals,
   runInChunks,
   setCrmAssignmentRule,
+  followupsAffected,
+  followupsAlert,
   unassignCrmDeals,
   type AssignmentOverview,
   type AssignmentPerson,
@@ -65,6 +67,8 @@ export function DealAssignTab({
     scope: 'method' | 'all'
   } | null>(null)
   const [confirmRevert, setConfirmRevert] = useState(false)
+  /** F15: the deals have open follow-ups that unassigning would cancel; run again once confirmed. */
+  const [followupConfirm, setFollowupConfirm] = useState<{ count: number; retry: () => void } | null>(null)
 
   if (overview.isPending) {
     return (
@@ -93,7 +97,14 @@ export function DealAssignTab({
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: CRM_KEY })
 
-  async function runTool(card: AssignmentRule, label: string, total: number, step: () => Promise<{ done: number; remaining: number }>) {
+  async function runTool(
+    card: AssignmentRule,
+    label: string,
+    total: number,
+    step: () => Promise<{ done: number; remaining: number }>,
+    /** Unassigning: the deals have open follow-ups; ask, then retry with consent (F15). */
+    onFollowups?: (count: number) => void,
+  ) {
     setToolError(null)
     setRun({ card, label, done: 0, total })
     onBusyChange(true)
@@ -101,6 +112,11 @@ export function DealAssignTab({
       const done = await runInChunks(step, (d, t) => setRun({ card, label, done: d, total: t }))
       if (done === 0 && total > 0) setToolError({ card, message: 'Nobody here can receive deals right now.' })
     } catch (caught) {
+      const affected = followupsAffected(caught)
+      if (affected && onFollowups) {
+        onFollowups(affected.count)
+        return
+      }
       setToolError({
         card,
         message: caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t finish. Try again.',
@@ -124,18 +140,36 @@ export function DealAssignTab({
       return { done: r.assigned, remaining: r.remaining }
     })
 
+  /** Unassigning, chunk by chunk; the first try without consent may stop to ask about follow-ups (F15). */
+  const unassign = (
+    card: AssignmentRule,
+    label: string,
+    total: number,
+    scope: { userId?: string; source?: AssignmentRule },
+    confirmFollowups = false,
+  ): Promise<void> =>
+    runTool(
+      card,
+      label,
+      total,
+      async () => {
+        const r = await unassignCrmDeals(pipelineId, { ...scope, ...(confirmFollowups ? { confirmFollowups } : {}) })
+        return { done: r.unassigned, remaining: r.remaining }
+      },
+      confirmFollowups
+        ? undefined
+        : (count) => setFollowupConfirm({ count, retry: () => void unassign(card, label, total, scope, true) }),
+    )
+
   const revert = () =>
-    runTool('round_robin', 'Unassigning round-robin deals', data.bySource.round_robin ?? 0, async () => {
-      const r = await unassignCrmDeals(pipelineId, { source: 'round_robin' })
-      return { done: r.unassigned, remaining: r.remaining }
-    })
+    unassign('round_robin', 'Unassigning round-robin deals', data.bySource.round_robin ?? 0, { source: 'round_robin' })
 
   /** Unassigns one person's deals: this card's method only, or all of theirs. */
   const unassignPerson = (person: AssignmentPerson, card: AssignmentRule, scope: 'method' | 'all') => {
     const total = scope === 'method' ? (person.bySource[card] ?? 0) : person.dealCount
-    return runTool(card, `Unassigning ${person.fullName}’s deals`, total, async () => {
-      const r = await unassignCrmDeals(pipelineId, { userId: person.userId, source: scope === 'method' ? card : undefined })
-      return { done: r.unassigned, remaining: r.remaining }
+    return unassign(card, `Unassigning ${person.fullName}’s deals`, total, {
+      userId: person.userId,
+      source: scope === 'method' ? card : undefined,
     })
   }
 
@@ -366,6 +400,20 @@ export function DealAssignTab({
           const chosen = target
           setUnassignTarget(null)
           if (chosen) void unassignPerson(chosen.person, chosen.card, chosen.scope)
+        }}
+      />
+      <AlertDialog
+        open={followupConfirm !== null}
+        onOpenChange={(open) => !open && setFollowupConfirm(null)}
+        tone="danger"
+        width="compact"
+        title="Cancel their follow-ups too?"
+        description={followupConfirm ? followupsAlert(followupConfirm.count, 'cancel', 'These deals have') : undefined}
+        confirmLabel="Unassign"
+        onConfirm={() => {
+          const chosen = followupConfirm
+          setFollowupConfirm(null)
+          chosen?.retry()
         }}
       />
     </div>

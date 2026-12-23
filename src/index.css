@@ -124,6 +124,9 @@
       box-shadow var(--duration-press) ease-out,
       translate var(--duration-press) var(--ease-out-expo);
   }
+  button.card-3d:not(:disabled) {
+    cursor: pointer;
+  }
   button.card-3d:hover:not(:disabled) {
     filter: var(--btn-hover-filter);
   }

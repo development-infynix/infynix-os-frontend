@@ -42,7 +42,9 @@ const formatDayLong = (day: string) => {
 }
 
 /** When an event sits in a day's list: a task at its deadline, the rest at their start. */
-const sortKey = (event: CalendarEvent) => Date.parse(event.type === 'task' ? event.endsAt : event.startsAt)
+/** Tasks and follow-ups sit at their due time; the rest at their start. */
+const isDue = (event: Pick<CalendarEvent, 'type'>) => event.type === 'task' || event.type === 'followup'
+const sortKey = (event: CalendarEvent) => Date.parse(isDue(event) ? event.endsAt : event.startsAt)
 
 /**
  * Calendar: the selected day's events on the left, the month on the right
@@ -58,9 +60,11 @@ export function CalendarPage() {
       ['announcement', 'calendar.announcement'],
       ['meeting', 'calendar.meeting'],
       ['task', 'calendar.task'],
+      ['followup', 'calendar.followup'],
     ] as const
   )
-    .filter(([, key]) => hasAccess(session, key))
+    // A follow-up is about a CRM deal, so it also needs the CRM (F8).
+    .filter(([type, key]) => hasAccess(session, key) && (type !== 'followup' || hasAccess(session, 'crm')))
     .map(([type]) => type)
 
   const queryClient = useQueryClient()
@@ -113,7 +117,7 @@ export function CalendarPage() {
     for (const event of events) {
       // A task sits on its deadline day only (T8).
       const days =
-        event.type === 'task'
+        isDue(event)
           ? [dayIn(Date.parse(event.endsAt), context.timezone)]
           : daysCovered(event.startsAt, event.endsAt, context.timezone)
       for (const day of days) {
@@ -130,8 +134,18 @@ export function CalendarPage() {
   // steps match; meetings need no reload, their buttons follow the clock here.
   const serverItems = rangeQuery.data?.items
   const clockMovedTask = useMemo(
-    () => (serverItems ?? []).some((e) => e.type === 'task' && statusAt(e, now) !== e.effectiveStatus),
-    [serverItems, now],
+    () =>
+      (serverItems ?? []).some(
+        (e) =>
+          (isDue(e) && statusAt(e, now) !== e.effectiveStatus) ||
+          // A follow-up's day began since the server answered: its assignee's steps changed.
+          (e.type === 'followup' &&
+            e.status === 'follow_up' &&
+            !!e.dueDayStart &&
+            Date.parse(e.dueDayStart) <= now &&
+            Date.parse(e.dueDayStart) > rangeQuery.dataUpdatedAt),
+      ),
+    [serverItems, now, rangeQuery.dataUpdatedAt],
   )
   useEffect(() => {
     if (clockMovedTask) void queryClient.invalidateQueries({ queryKey: CALENDAR_KEY })
@@ -326,7 +340,7 @@ export function CalendarPage() {
         onCreated={(created) => {
           setNewType(null)
           // Jump to the day it starts on (a task: the day it's due), in the company's timezone.
-          const startDay = dayIn(Date.parse(created.type === 'task' ? created.endsAt : created.startsAt), context.timezone)
+          const startDay = dayIn(Date.parse(isDue(created) ? created.endsAt : created.startsAt), context.timezone)
           void navigate({ search: { month: monthOf(startDay), date: startDay, event: created.id } })
         }}
       />
@@ -375,6 +389,9 @@ function EventCard({
   onOpen: () => void
 }) {
   if (event.type === 'task') return <TaskCard task={event} timezone={timezone} viewerId={viewerId} onOpen={onOpen} />
+  if (event.type === 'followup') {
+    return <FollowupCard followup={event} timezone={timezone} viewerId={viewerId} onOpen={onOpen} />
+  }
   const Icon = TYPE_ICON[event.type]
   const cancelled = event.effectiveStatus === 'cancelled'
   return (
@@ -470,6 +487,57 @@ function TaskCard({
       <p className="mt-2 w-full truncate text-caption text-ink-3">
         {who}
         {task.extensionUntil && ' · more time asked'}
+      </p>
+    </button>
+  )
+}
+
+/** A follow-up in the day panel: its time, the client, and whose it is. */
+function FollowupCard({
+  followup,
+  timezone,
+  viewerId,
+  onOpen,
+}: {
+  followup: CalendarEvent
+  timezone: string
+  viewerId: string
+  onOpen: () => void
+}) {
+  const Icon = TYPE_ICON.followup
+  const status = followup.effectiveStatus
+  const finished = status === 'cancelled' || status === 'completed'
+  const who =
+    followup.assigneeId === viewerId ? 'Yours' : `For ${followup.assigneeName ?? 'no one'}`
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      aria-label={`Follow-up: ${followup.title}`}
+      className="card-3d flex w-full flex-col rounded-xl p-3.5 text-left"
+    >
+      <div className="flex w-full items-center gap-2">
+        <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-caption text-ink-3">
+          <Icon size={13} strokeWidth={2} aria-hidden className="shrink-0" />
+          Follow-up
+        </span>
+        <StatusTag status={status} />
+      </div>
+      <p
+        className={`mt-1.5 line-clamp-2 w-full text-body font-semibold break-words ${finished ? 'text-ink-3' : 'text-ink'} ${status === 'cancelled' ? 'line-through' : ''}`}
+      >
+        {followup.title}
+      </p>
+      <p
+        className={`mt-1 flex items-center gap-1.5 text-label tabular-nums ${status === 'failed' ? 'text-danger/75' : 'text-ink-2'}`}
+      >
+        <FaCalendarTimes size={12} aria-hidden className="shrink-0" />
+        {formatClockIn(followup.endsAt, timezone)} · <span className="truncate">{followup.clientName ?? 'Deleted client'}</span>
+      </p>
+      <p className="mt-2 w-full truncate text-caption text-ink-3">
+        {who}
+        {followup.pipelineName && ` · ${followup.pipelineName}`}
       </p>
     </button>
   )

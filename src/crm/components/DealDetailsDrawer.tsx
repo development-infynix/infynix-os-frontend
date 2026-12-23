@@ -1,16 +1,25 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, History, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { ArrowLeftRight, Check, ChevronDown, CopyPlus, Pencil, Trash2, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { AlertDialog } from '@/components/Alert'
 import { Detail, Muted, Panel } from '@/components/DetailPanel'
 import { showDetailValue } from '@/lib/detail-value'
 import { ApiError } from '@/lib/api'
+import { Button } from '@/components/Button'
 import {
   CRM_KEY,
   crmAssignmentQuery,
   crmDealQuery,
+  deleteCrmDeal,
+  followupsAffected,
+  followupsAlert,
   setCrmDealOwner,
+  setCrmDealRemarks,
 } from '@/lib/crm'
 import type { CrmDeal, CrmStage } from '../types'
+import { DealActiveFollowup, DealFollowupCreator } from './DealFollowupCreator'
+import { DealHistory } from './DealHistory'
+import type { TransferAction } from './DealTransferDrawer'
 
 type Tab = 'details' | 'history'
 
@@ -21,6 +30,10 @@ interface DealDetailsDrawerProps {
   stages: CrmStage[]
   /** Owner and managers can pick the deal's owner here; others just see it. */
   canManage?: boolean
+  /** With the Delete deals permission: a Delete button in the Details footer. */
+  canDelete?: boolean
+  /** With the move/add permission: a Transfer button in the Details footer. The page closes this drawer and opens the move/add drawer. */
+  onTransfer?: (action: TransferAction) => void
   onClose: () => void
 }
 
@@ -28,10 +41,20 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: '
 
 /**
  * A deal in a right-side sheet (same shape as the client drawer): where it sits
- * in the pipeline, when it was added, and the client's fields. History lists
- * what happened to it since it entered the pipeline (not recorded yet).
+ * in the pipeline, when it was added, its remarks and the client's fields.
+ * History lists everything that happened to it (backend docs/crm-module.md Part 5).
  */
-export function DealDetailsDrawer({ deal, pipelineName, stages, canManage = false, onClose }: DealDetailsDrawerProps) {
+export function DealDetailsDrawer({
+  deal,
+  pipelineName,
+  stages,
+  canManage = false,
+  canDelete = false,
+  onTransfer,
+  onClose,
+}: DealDetailsDrawerProps) {
+  const queryClient = useQueryClient()
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const tabsId = useId()
@@ -96,10 +119,20 @@ export function DealDetailsDrawer({ deal, pipelineName, stages, canManage = fals
               onKeyDown={onTabKeyDown}
               className="flex w-fit gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
             >
-              <TabButton id={detailsTabId} controls={panelId} selected={tab === 'details'} onSelect={() => setTab('details')}>
+              <TabButton
+                id={detailsTabId}
+                controls={panelId}
+                selected={tab === 'details'}
+                onSelect={() => setTab('details')}
+              >
                 Details
               </TabButton>
-              <TabButton id={historyTabId} controls={panelId} selected={tab === 'history'} onSelect={() => setTab('history')}>
+              <TabButton
+                id={historyTabId}
+                controls={panelId}
+                selected={tab === 'history'}
+                onSelect={() => setTab('history')}
+              >
                 History
               </TabButton>
             </div>
@@ -126,12 +159,16 @@ export function DealDetailsDrawer({ deal, pipelineName, stages, canManage = fals
                     This deal is no longer in the pipeline.
                   </p>
                 )}
+                {/* A scheduled follow-up comes first: it's what to act on. */}
+                {fresh.data && !gone && <DealActiveFollowup dealId={fresh.data.id} />}
                 <Panel title="Client">
                   <Detail label="Name">{shown.name}</Detail>
                   <Detail label="Email">
                     {shown.email ? <span className="break-all">{shown.email}</span> : <Muted>Not provided</Muted>}
                   </Detail>
-                  <Detail label="Phone">{shown.phone ? <span>{shown.phone}</span> : <Muted>Not provided</Muted>}</Detail>
+                  <Detail label="Phone">
+                    {shown.phone ? <span>{shown.phone}</span> : <Muted>Not provided</Muted>}
+                  </Detail>
                 </Panel>
                 <Panel title="Deal" className="mt-4">
                   <Detail label="Stage">
@@ -150,7 +187,22 @@ export function DealDetailsDrawer({ deal, pipelineName, stages, canManage = fals
                   <Detail label="Added">
                     <span className="tabular-nums">{dateFormat.format(new Date(shown.addedAt))}</span>
                   </Detail>
+                  {shown.copiedFrom && (
+                    <Detail label="Copied from">
+                      <span>{shown.copiedFrom.pipelineName}</span>
+                    </Detail>
+                  )}
                 </Panel>
+                {/* Wait for the fresh fetch: board cards don't carry remarks. */}
+                {fresh.data && !gone && (
+                  <DealRemarks
+                    key={fresh.data.id}
+                    dealId={fresh.data.id}
+                    saved={fresh.data.remarks ?? null}
+                    // Create follow-up is the remarks card's footer: what was said, then what's next.
+                    footer={<DealFollowupCreator deal={fresh.data} pipelineName={pipelineName} />}
+                  />
+                )}
                 <Panel title="Custom details" className="mt-4">
                   {entries.length ? (
                     entries.map(([key, value]) => (
@@ -164,20 +216,218 @@ export function DealDetailsDrawer({ deal, pipelineName, stages, canManage = fals
                 </Panel>
               </>
             ) : (
-              <div className="grid min-h-60 place-items-center px-6 text-center">
-                <div className="max-w-[30ch]">
-                  <History size={22} strokeWidth={1.8} aria-hidden className="mx-auto text-ink-3" />
-                  <p className="mt-2 text-body font-medium text-ink">No history yet</p>
-                  <p className="mt-1 text-label text-ink-3">
-                    Moves and changes to this deal since it entered {pipelineName} will show here.
-                  </p>
-                </div>
-              </div>
+              <DealHistory dealId={shown.id} />
             )}
           </div>
+
+          {tab === 'details' && (canDelete || onTransfer) && !gone && (
+            <div className="flex items-center justify-end gap-2 border-t border-line bg-canvas/60 px-4 py-3">
+              {onTransfer && <TransferButton onPick={onTransfer} />}
+              {canDelete && (
+                <Button size="sm" variant="secondary" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                  <Trash2 size={15} strokeWidth={2} aria-hidden />
+                  Delete deal
+                </Button>
+              )}
+            </div>
+          )}
+          <AlertDialog
+            open={confirmingDelete}
+            onOpenChange={setConfirmingDelete}
+            tone="danger"
+            icon={null}
+            width="compact"
+            title={`Delete ${shown.name}?`}
+            description={`The deal will be removed from ${pipelineName}, with its history. The client stays in your directory. This can’t be undone.`}
+            confirmLabel="Delete"
+            pendingLabel="Deleting…"
+            onConfirm={async () => {
+              try {
+                await deleteCrmDeal(shown.id)
+                onClose()
+              } finally {
+                await queryClient.invalidateQueries({ queryKey: CRM_KEY })
+              }
+            }}
+          />
         </div>
       )}
     </dialog>
+  )
+}
+
+/**
+ * The deal's remarks as text, with a pen to edit them. Anyone who can see the
+ * deal may change them; the replaced text goes into History.
+ */
+function DealRemarks({ dealId, saved, footer }: { dealId: string; saved: string | null; footer?: ReactNode }) {
+  const queryClient = useQueryClient()
+  const headingId = useId()
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(saved ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const dirty = text.trim() !== (saved ?? '')
+
+  function startEditing() {
+    setText(saved ?? '')
+    setError(null)
+    setEditing(true)
+  }
+
+  async function save() {
+    setSaving(true)
+    setError(null)
+    try {
+      await setCrmDealRemarks(dealId, text.trim() || null)
+      await queryClient.invalidateQueries({ queryKey: [...CRM_KEY, 'deal', dealId] })
+      setEditing(false)
+    } catch (caught) {
+      setError(caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t save the remarks.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="mt-4 overflow-hidden rounded-xl bg-surface shadow-lift">
+      <div className="flex items-center border-b border-line bg-canvas/50 py-1 pr-1.5 pl-3.5">
+        <h3 id={headingId} className="flex-1 py-1 text-caption font-semibold text-ink-2">
+          Remarks
+        </h3>
+        {!editing && (
+          <button
+            type="button"
+            onClick={startEditing}
+            aria-label={saved ? 'Edit remarks' : 'Add remarks'}
+            title={saved ? 'Edit remarks' : 'Add remarks'}
+            className="grid size-7 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
+          >
+            <Pencil size={14} strokeWidth={2} aria-hidden />
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <div className="p-3.5">
+          <textarea
+            rows={4}
+            maxLength={2000}
+            value={text}
+            autoFocus
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              // Escape leaves editing without closing the drawer.
+              if (event.key === 'Escape' && !saving) {
+                event.preventDefault()
+                event.stopPropagation()
+                setEditing(false)
+              }
+            }}
+            aria-label="Remarks"
+            placeholder="Notes on this deal…"
+            className="field-input h-auto min-h-24 resize-y py-2 leading-6"
+          />
+          <div className="mt-2.5 flex items-center justify-end gap-2">
+            <p
+              className={`mr-auto text-caption ${error ? 'text-danger' : 'text-ink-3'}`}
+              role={error ? 'alert' : undefined}
+            >
+              {error ?? 'The current remarks are kept in History.'}
+            </p>
+            <Button size="sm" variant="secondary" onClick={() => setEditing(false)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => void save()} loading={saving} disabled={!dirty}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        </div>
+      ) : saved ? (
+        <p className="px-3.5 py-3 text-body leading-6 break-words whitespace-pre-wrap text-ink">{saved}</p>
+      ) : (
+        <p className="px-3.5 py-3 text-label text-ink-3">No remarks yet.</p>
+      )}
+      {footer}
+    </section>
+  )
+}
+
+/** Transfer in the footer: opens upward with Move to pipeline and Add to pipeline. */
+function TransferButton({ onPick }: { onPick: (action: TransferAction) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // Close the menu only, not the drawer.
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }, [open])
+
+  const options: { action: TransferAction; label: string; hint: string; icon: typeof CopyPlus }[] = [
+    { action: 'move', label: 'Move to pipeline', hint: 'Same deal, keeps its history', icon: ArrowLeftRight },
+    { action: 'copy', label: 'Add to pipeline', hint: 'A new deal with its own history', icon: CopyPlus },
+  ]
+
+  return (
+    <div ref={ref} className="relative">
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => setOpen((next) => !next)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <ArrowLeftRight size={15} strokeWidth={2} aria-hidden />
+        Transfer
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          aria-hidden
+          className={`text-ink-3 transition-transform duration-press ${open ? '' : 'rotate-180'}`}
+        />
+      </Button>
+      {open && (
+        <ul
+          role="menu"
+          aria-label="Transfer"
+          className="absolute right-0 bottom-full z-30 mb-1.5 w-64 rounded-lg bg-surface py-1 shadow-dialog"
+        >
+          {options.map(({ action, label, hint, icon: Icon }) => (
+            <li key={action} role="presentation">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onPick(action)
+                }}
+                className="flex w-full cursor-pointer items-start gap-2.5 px-3 py-2 text-left hover:bg-surface-hover"
+              >
+                <Icon size={15} strokeWidth={2} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
+                <span className="min-w-0">
+                  <span className="block text-body text-ink">{label}</span>
+                  <span className="block text-caption text-ink-3">{hint}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -189,7 +439,7 @@ interface TabButtonProps {
   children: string
 }
 
-function TabButton({ id, controls, selected, onSelect, children }: TabButtonProps) {
+export function TabButton({ id, controls, selected, onSelect, children }: TabButtonProps) {
   return (
     <button
       type="button"
@@ -218,6 +468,13 @@ function OwnerPicker({ deal, canManage }: { deal: CrmDeal; canManage: boolean })
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  /** F15: the deal has open follow-ups this change would move or cancel; waiting for a yes. */
+  const [pending, setPending] = useState<{
+    ownerId: string | null
+    name: string
+    count: number
+    effect: 'move' | 'cancel'
+  } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -244,9 +501,10 @@ function OwnerPicker({ deal, canManage }: { deal: CrmDeal; canManage: boolean })
 
   const eligible = (people.data?.people ?? []).filter((person) => person.eligible)
   // Keep the current owner listed even if they can't receive new deals any more.
-  const current = deal.ownerId && !eligible.some((p) => p.userId === deal.ownerId)
-    ? [{ userId: deal.ownerId, fullName: deal.ownerName ?? 'Current owner' }]
-    : []
+  const current =
+    deal.ownerId && !eligible.some((p) => p.userId === deal.ownerId)
+      ? [{ userId: deal.ownerId, fullName: deal.ownerName ?? 'Current owner' }]
+      : []
 
   async function change(ownerId: string | null) {
     setSaving(true)
@@ -255,7 +513,13 @@ function OwnerPicker({ deal, canManage }: { deal: CrmDeal; canManage: boolean })
       await setCrmDealOwner(deal.id, ownerId)
       await queryClient.invalidateQueries({ queryKey: CRM_KEY })
     } catch (caught) {
-      setProblem(caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t change the owner.')
+      const affected = followupsAffected(caught)
+      if (affected) {
+        const name = options.find((o) => o.userId === (ownerId ?? ''))?.fullName ?? 'the new owner'
+        setPending({ ownerId, name, ...affected })
+      } else {
+        setProblem(caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t change the owner.')
+      }
     } finally {
       setSaving(false)
     }
@@ -318,6 +582,29 @@ function OwnerPicker({ deal, canManage }: { deal: CrmDeal; canManage: boolean })
         </ul>
       )}
       {problem && <p className="mt-1 text-caption text-danger">{problem}</p>}
+      <AlertDialog
+        open={pending !== null}
+        onOpenChange={(next) => !next && setPending(null)}
+        tone={pending?.effect === 'cancel' ? 'danger' : undefined}
+        icon={null}
+        width="compact"
+        title={pending?.effect === 'cancel' ? 'Unassign this deal?' : `Reassign to ${pending?.name}?`}
+        description={pending ? followupsAlert(pending.count, pending.effect, 'This deal has', pending.name) : ''}
+        confirmLabel={pending?.effect === 'cancel' ? 'Unassign' : 'Reassign'}
+        pendingLabel="Saving…"
+        onConfirm={async () => {
+          if (!pending) return
+          try {
+            await setCrmDealOwner(deal.id, pending.ownerId, true)
+          } catch (caught) {
+            setProblem(
+              caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t change the owner.',
+            )
+          }
+          setPending(null)
+          await queryClient.invalidateQueries({ queryKey: CRM_KEY })
+        }}
+      />
     </div>
   )
 }

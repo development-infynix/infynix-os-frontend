@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/Button'
 import { FormError } from '@/components/FormField'
-import { Select } from '@/components/Select'
+import { ExpandPicker } from '@/components/ExpandPicker'
 import { ApiError } from '@/lib/api'
 import {
   STATUS_LABEL,
@@ -75,9 +75,10 @@ interface TaskStepsProps {
 }
 
 export function TaskSteps({ event, timezone, now, onChanged }: TaskStepsProps) {
-  const actions = [...event.permissions.actions].sort((a, b) => order(a) - order(b))
+  const actions = (event.permissions.actions as AllowedTaskAction[]).slice().sort((a, b) => order(a) - order(b))
   const [active, setActive] = useState<AllowedTaskAction | null>(null)
   const [busy, setBusy] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const current = event.effectiveStatus as TaskStatus
 
@@ -96,32 +97,40 @@ export function TaskSteps({ event, timezone, now, onChanged }: TaskStepsProps) {
     }
   }
 
+  /** The Status list opens in place (pushing the form down), like the other pickers here. */
+  const statusOptions = [
+    { value: '', label: STATUS_LABEL[current], meta: 'now' },
+    ...actions.map((step) => ({
+      value: step.action,
+      label: optionLabel(step, current),
+      danger: STEPS[step.action].tone === 'danger',
+    })),
+  ]
+
   if (!actions.length) return null
 
   return (
     <section aria-label="Status" className="rounded-xl bg-surface p-3.5 shadow-lift">
-      <label htmlFor="task-status" className="block text-label font-semibold text-ink-2">
-        Status
-      </label>
-      <Select<string>
-        id="task-status"
-        aria-label="Status"
-        className="mt-1.5"
-        value={active?.action ?? ''}
-        disabled={busy}
-        onChange={(value) => {
-          setError(null)
-          setActive(actions.find((a) => a.action === value) ?? null)
-        }}
-        options={[
-          { value: '', label: STATUS_LABEL[current], meta: 'now' },
-          ...actions.map((step) => ({
-            value: step.action,
-            label: optionLabel(step, current),
-            danger: STEPS[step.action].tone === 'danger',
-          })),
-        ]}
-      />
+      <p className="block text-label font-semibold text-ink-2">Status</p>
+      <div className="mt-1.5">
+        <ExpandPicker
+          label="Status"
+          open={statusOpen}
+          onToggle={() => setStatusOpen((o) => !o)}
+          disabled={busy}
+          loading={false}
+          placeholder={STATUS_LABEL[current]}
+          value={statusOptions.find((o) => o.value === (active?.action ?? ''))?.label ?? STATUS_LABEL[current]}
+          selected={active?.action ?? ''}
+          emptyText="Nothing to change."
+          options={statusOptions}
+          onPick={(value) => {
+            setError(null)
+            setActive(actions.find((a) => a.action === value) ?? null)
+            setStatusOpen(false)
+          }}
+        />
+      </div>
       {!active && <FormError message={error} />}
       {active && (
         <StepForm
@@ -173,7 +182,8 @@ function StepForm({
   const meta = STEPS[step.action]
   // Reopening needs a new deadline only once the old one has passed (the server checks too).
   const required = (name: TaskField) =>
-    step.fields[name] === 'required' || (step.action === 'reopen' && name === 'deadline' && Date.parse(event.endsAt) <= now)
+    step.fields[name] === 'required' ||
+    (step.action === 'reopen' && name === 'deadline' && Date.parse(event.endsAt) <= now)
   const names = Object.keys(step.fields) as TaskField[]
   const [values, setValues] = useState<Partial<Record<TaskField, string>>>(() => {
     const start: Partial<Record<TaskField, string>> = {}
@@ -190,7 +200,9 @@ function StepForm({
     // Every date a step takes (hold end, new or proposed deadline) must be ahead of now.
     const late = gap
       ? undefined
-      : names.find((name) => FIELDS[name].kind === 'datetime' && values[name] && Date.parse(values[name]!) <= Date.now())
+      : names.find(
+          (name) => FIELDS[name].kind === 'datetime' && values[name] && Date.parse(values[name]!) <= Date.now(),
+        )
     setPast(late ?? null)
     if (gap || late) return
     const input: Partial<Record<TaskField, string>> = {}
@@ -266,7 +278,7 @@ function StepForm({
 }
 
 /** Date and time inputs in the company timezone, holding an ISO instant. */
-function ZonedDateTime({
+export function ZonedDateTime({
   id,
   value,
   timezone,

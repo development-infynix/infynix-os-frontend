@@ -8,11 +8,14 @@ const API_URL = import.meta.env.DEV ? (import.meta.env.VITE_API_URL ?? 'http://l
 export class ApiError extends Error {
   status: number
   code?: string
+  /** The whole error body, for answers that carry more than a message (e.g. a 409's counts). */
+  details: Record<string, unknown>
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, details: Record<string, unknown> = {}) {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -34,7 +37,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const body = await res.json().catch(() => ({}))
     // Validation errors arrive as an array of messages.
     const message = Array.isArray(body.message) ? body.message[0] : body.message
-    throw new ApiError(res.status, message ?? res.statusText, body.errorCode)
+    throw new ApiError(res.status, message ?? res.statusText, body.errorCode, body)
   }
   return res.status === 204 ? (undefined as T) : res.json()
 }

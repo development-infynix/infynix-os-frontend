@@ -613,6 +613,17 @@ export function CrmPage() {
           pipelineName={pipeline?.name ?? 'this pipeline'}
           stages={stages}
           canManage={canAssign}
+          canDelete={canDeleteDeals}
+          onTransfer={
+            canTransfer && viewing
+              ? (action) => {
+                  setTransferAction(action)
+                  setTransferIds([viewing.id])
+                  setViewing(null)
+                  setTransferringDeals(true)
+                }
+              : undefined
+          }
           onClose={() => setViewing(null)}
         />
         <AddDealDialog

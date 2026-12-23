@@ -15,7 +15,7 @@ import {
   type MemberFilter,
 } from '@/lib/members'
 import { AddUserDialog } from '../components/AddUserDialog'
-import { RolesInfoButton, RolesPanel } from '../components/RolesPanel'
+import { RolesPanel } from '../components/RolesPanel'
 import { SearchUsersDialog } from '../components/SearchUsersDialog'
 import { UserDetailsDrawer } from '../components/UserDetailsDrawer'
 
@@ -77,7 +77,7 @@ export function UsersPage() {
     setTab(next)
     document.getElementById(next === 'users' ? usersTabId : rolesTabId)?.focus()
   }
-  /** From a person's drawer: show the Roles tab (their role's permissions live there). */
+  /** From a person's drawer: show the Manage tab (their role's permissions live there). */
   const viewRole = () => {
     setPicked(null)
     setTab('roles')
@@ -108,7 +108,7 @@ export function UsersPage() {
             selected={tab === 'roles'}
             onSelect={() => setTab('roles')}
           >
-            Roles
+            Manage
           </TabButton>
         </div>
         {tab === 'users' && (
@@ -138,7 +138,6 @@ export function UsersPage() {
             </Button>
           </div>
         )}
-        {tab === 'roles' && <RolesInfoButton />}
       </div>
 
       {tab === 'roles' ? (
@@ -411,7 +410,7 @@ interface TabButtonProps {
   children: ReactNode
 }
 
-/** One stop in the recessed control that switches between Users and Roles. */
+/** One stop in the recessed control that switches between Users and Manage. */
 function TabButton({ id, controls, selected, onSelect, children }: TabButtonProps) {
   return (
     <button

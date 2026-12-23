@@ -28,7 +28,14 @@ interface Target {
  * doubles. Used by Move to CRM, Add deal › Existing import and Add deal ›
  * Import data.
  */
-export function useAddToPipeline({ onDone }: { onDone?: () => void } = {}) {
+export function useAddToPipeline({
+  onDone,
+  origin = 'clients',
+}: {
+  onDone?: () => void
+  /** For the deals' history: from the Clients page, or from an import. */
+  origin?: 'clients' | 'import'
+} = {}) {
   const queryClient = useQueryClient()
   const [phase, setPhase] = useState<AddToPipelinePhase>('idle')
   const [tally, setTally] = useState<AddToPipelineTally>(EMPTY_TALLY)
@@ -43,7 +50,12 @@ export function useAddToPipeline({ onDone }: { onDone?: () => void } = {}) {
     for (let index = start.sent; index < ids.length; index += CRM_BULK_CHUNK) {
       const chunk = ids.slice(index, index + CRM_BULK_CHUNK)
       try {
-        const result = await addCrmDeals({ pipelineId: target.pipelineId, stageId: target.stageId, clientIds: chunk })
+        const result = await addCrmDeals({
+          pipelineId: target.pipelineId,
+          stageId: target.stageId,
+          clientIds: chunk,
+          origin,
+        })
         current = {
           added: current.added + result.added,
           alreadyInPipeline: current.alreadyInPipeline + result.alreadyInPipeline,

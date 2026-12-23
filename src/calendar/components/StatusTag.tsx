@@ -8,11 +8,12 @@ import { STATUS_LABEL, type EffectiveStatus } from '../api'
  */
 export function StatusTag({ status, rejectCount = 0 }: { status: EffectiveStatus; rejectCount?: number }) {
   const tone =
-    status === 'live' || status === 'progress'
+    status === 'live' || status === 'progress' || status === 'approved'
       ? 'bg-secondary-soft text-secondary-text'
       : status === 'failed'
         ? 'bg-transparent text-danger/75 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--danger)_45%,transparent)]'
         : status === 'upcoming' ||
+            status === 'follow_up' ||
             status === 'assigned' ||
             status === 'on_review' ||
             status === 'on_hold' ||

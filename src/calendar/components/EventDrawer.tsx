@@ -5,6 +5,8 @@ import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { Detail, Muted, Panel } from '@/components/DetailPanel'
 import { ApiError } from '@/lib/api'
+import { CRM_KEY } from '@/lib/crm'
+import { TabButton } from '@/crm/components/DealDetailsDrawer'
 import {
   CALENDAR_KEY,
   PRIORITY_LABEL,
@@ -14,14 +16,19 @@ import {
   deleteCalendarEvent,
   restoreCalendarEvent,
   updateCalendarEvent,
+  updateFollowup,
   updateTask,
   type CalendarEvent,
   type CalendarEventInput,
   type CalendarEventType,
+  type FollowupInput,
   type TaskInput,
 } from '../api'
 import { formatStampIn } from '../lib/zoned'
 import { EventForm, type StatusStep } from './EventForm'
+import { FollowupForm } from './FollowupForm'
+import { FollowupHistory, TaskHistory } from './EventHistory'
+import { FollowupSteps } from './FollowupSteps'
 import { StatusTag } from './StatusTag'
 import { TaskForm, type TaskViewer } from './TaskForm'
 import { TaskSteps } from './TaskSteps'
@@ -55,7 +62,10 @@ function diff(event: CalendarEvent, input: CalendarEventInput): Partial<Calendar
   if (event.type === 'meeting') {
     if (input.location !== event.location) changes.location = input.location
     if (input.visibility !== event.visibility) changes.visibility = input.visibility
-    const before = event.members.map((m) => m.id).sort().join()
+    const before = event.members
+      .map((m) => m.id)
+      .sort()
+      .join()
     const after = [...(input.memberIds ?? [])].sort().join()
     if (before !== after) changes.memberIds = input.memberIds
   }
@@ -81,6 +91,11 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
   const [editing, setEditing] = useState(state?.kind === 'new')
   const [confirm, setConfirm] = useState<'delete' | 'cancel' | null>(null)
   const [cancelReason, setCancelReason] = useState('')
+  // A follow-up has Details and History tabs, like a deal.
+  const [tab, setTab] = useState<'details' | 'history'>('details')
+  const tabsId = useId()
+  const eventId = event?.id
+  useEffect(() => setTab('details'), [eventId])
 
   const open = state !== null
   useEffect(() => {
@@ -100,11 +115,25 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
   const status = event?.effectiveStatus
   const beforeStart = !!event && now < Date.parse(event.startsAt)
   const isTask = event?.type === 'task'
-  // Tasks: the server's permissions (the page reloads them when the clock moves a task on).
-  const canEdit = isTask
-    ? !!event?.permissions.canEdit
-    : !!event?.permissions.canEdit && (status === 'upcoming' || (status === 'cancelled' && beforeStart))
-  const canDelete = isTask ? !!event?.permissions.canDelete : !!event?.permissions.canDelete && status !== 'live'
+  const isFollowup = event?.type === 'followup'
+  // Follow-ups and tasks have Details and History tabs, like a deal.
+  const showTabs = (isFollowup || isTask) && !editing
+  const onHistory = showTabs && tab === 'history'
+
+  function onTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    const next = e.key === 'Home' ? 'details' : e.key === 'End' ? 'history' : tab === 'details' ? 'history' : 'details'
+    setTab(next)
+    document.getElementById(`${tabsId}-${next}`)?.focus()
+  }
+  // Tasks and follow-ups: the server's permissions (the page reloads them when the clock moves one on).
+  const canEdit =
+    isTask || isFollowup
+      ? !!event?.permissions.canEdit
+      : !!event?.permissions.canEdit && (status === 'upcoming' || (status === 'cancelled' && beforeStart))
+  const canDelete =
+    isTask || isFollowup ? !!event?.permissions.canDelete : !!event?.permissions.canDelete && status !== 'live'
   // A live event can only be cancelled, and that's final (its start has passed).
   const canCancelLive = !!event?.permissions.canCancel && status === 'live'
   const type = state?.kind === 'new' ? state.type : (event?.type ?? 'meeting')
@@ -130,6 +159,37 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
     }
   }
 
+  async function submitFollowup(input: FollowupInput) {
+    if (event) {
+      // Only what changed: a new time is a reschedule in the deal's history.
+      const changes: Partial<Pick<FollowupInput, 'title' | 'description' | 'dueAt' | 'assigneeId' | 'dealId'>> = {}
+      if (input.title !== event.title) changes.title = input.title
+      if ((input.description ?? '') !== (event.description ?? '')) changes.description = input.description
+      if (Date.parse(input.dueAt) !== Date.parse(event.endsAt)) changes.dueAt = input.dueAt
+      // Another person and/or client: both go, so the server checks them together.
+      if (input.assigneeId !== event.assigneeId || input.dealId !== event.dealId) {
+        changes.assigneeId = input.assigneeId
+        changes.dealId = input.dealId
+      }
+      if (Object.keys(changes).length) {
+        try {
+          await updateFollowup(event.id, { version: event.version, ...changes })
+          // Moved to another deal: both deals' histories changed.
+          if (changes.dealId) void queryClient.invalidateQueries({ queryKey: CRM_KEY })
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.status === 409) await refresh()
+          throw cause
+        }
+      }
+      await refresh()
+      setEditing(false)
+    } else {
+      const created = await createCalendarEvent({ type: 'followup', ...input })
+      await refresh()
+      onCreated(created)
+    }
+  }
+
   async function submit(input: CalendarEventInput, step: StatusStep | null) {
     if (event) {
       const changes = diff(event, input)
@@ -149,7 +209,10 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
       await refresh()
       setEditing(false)
     } else {
-      const created = await createCalendarEvent({ type: type === 'announcement' ? 'announcement' : 'meeting', ...input })
+      const created = await createCalendarEvent({
+        type: type === 'announcement' ? 'announcement' : 'meeting',
+        ...input,
+      })
       await refresh()
       onCreated(created)
     }
@@ -190,8 +253,44 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
                 <X size={18} strokeWidth={1.9} />
               </button>
             </div>
+            {showTabs && (
+              <div className="border-b border-line px-4 py-2.5">
+                <div
+                  role="tablist"
+                  aria-label={isFollowup ? 'Follow-up sections' : 'Task sections'}
+                  onKeyDown={onTabKeyDown}
+                  className="flex w-fit gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
+                >
+                  <TabButton
+                    id={`${tabsId}-details`}
+                    controls={`${tabsId}-panel`}
+                    selected={tab === 'details'}
+                    onSelect={() => setTab('details')}
+                  >
+                    Details
+                  </TabButton>
+                  <TabButton
+                    id={`${tabsId}-history`}
+                    controls={`${tabsId}-panel`}
+                    selected={tab === 'history'}
+                    onSelect={() => setTab('history')}
+                  >
+                    History
+                  </TabButton>
+                </div>
+              </div>
+            )}
 
-            {editing && type === 'task' ? (
+            {editing && type === 'followup' ? (
+              <FollowupForm
+                event={event}
+                day={day}
+                timezone={timezone}
+                viewer={viewer}
+                onCancel={() => (event ? setEditing(false) : onClose())}
+                onSubmit={submitFollowup}
+              />
+            ) : editing && type === 'task' ? (
               <TaskForm
                 event={event}
                 day={day}
@@ -211,65 +310,103 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
                 onCancel={() => (event ? setEditing(false) : onClose())}
                 onSubmit={submit}
               />
+            ) : event && onHistory ? (
+              <div
+                id={`${tabsId}-panel`}
+                role="tabpanel"
+                aria-labelledby={`${tabsId}-history`}
+                className="min-h-0 flex-1 overflow-y-auto bg-canvas px-4 py-4"
+              >
+                {isFollowup ? (
+                  <FollowupHistory eventId={event.id} />
+                ) : (
+                  <TaskHistory eventId={event.id} timezone={timezone} />
+                )}
+              </div>
             ) : event ? (
-              <div className="flex min-h-0 flex-1 flex-col">
+              <div
+                className="flex min-h-0 flex-1 flex-col"
+                {...(showTabs
+                  ? { id: `${tabsId}-panel`, role: 'tabpanel', 'aria-labelledby': `${tabsId}-details` }
+                  : {})}
+              >
                 <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-canvas px-4 py-4 [&>*]:shrink-0">
-                  {isTask ? (
+                  {isFollowup ? (
+                    <>
+                      <FollowupSteps
+                        event={event}
+                        timezone={timezone}
+                        now={now}
+                        viewerId={viewer.id}
+                        onChanged={refresh}
+                      />
+                      <FollowupDetails event={event} timezone={timezone} viewerId={viewer.id} />
+                      <FollowupResult event={event} />
+                    </>
+                  ) : isTask ? (
                     <>
                       <TaskSteps event={event} timezone={timezone} now={now} onChanged={refresh} />
                       <TaskDetails event={event} timezone={timezone} viewerId={viewer.id} />
                     </>
                   ) : (
-                  <Panel title="Details">
-                    <Detail label="Status">
-                      <StatusTag status={event.effectiveStatus} />
-                    </Detail>
-                    <Detail label="From">
-                      <span className="tabular-nums">{formatStampIn(event.startsAt, timezone)}</span>
-                    </Detail>
-                    <Detail label="Till">
-                      <span className="tabular-nums">{formatStampIn(event.endsAt, timezone)}</span>
-                    </Detail>
-                    {event.type === 'meeting' && (
-                      <>
-                        <Detail label="Where">
-                          {/^https?:\/\//i.test(event.location ?? '') ? (
-                            <LocationLink url={event.location ?? ''} />
-                          ) : (
-                            <span className="break-words">{event.location}</span>
-                          )}
-                        </Detail>
-                        <Detail label="Visibility">
-                          {event.visibility === 'private' ? (
-                            <span className="inline-flex items-center gap-1.5">
-                              <Lock size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
-                              Private
-                            </span>
-                          ) : (
-                            'Open to everyone'
-                          )}
-                        </Detail>
-                      </>
-                    )}
-                    <Detail label={event.type === 'meeting' ? 'Host' : 'Posted by'}>
-                      {event.createdByName ?? <Muted>Deleted user</Muted>}
-                    </Detail>
-                    {event.type === 'meeting' && event.visibility === 'private' && (
-                      <Detail label="Invited">
-                        {event.members.length ? (
-                          event.members.map((member) => member.fullName).join(', ')
-                        ) : (
-                          <Muted>No one else</Muted>
-                        )}
+                    <Panel title="Details">
+                      <Detail label="Status">
+                        <StatusTag status={event.effectiveStatus} />
                       </Detail>
-                    )}
-                    {event.cancelReason && <Detail label="Why cancelled">{event.cancelReason}</Detail>}
-                  </Panel>
+                      <Detail label="From">
+                        <span className="tabular-nums">{formatStampIn(event.startsAt, timezone)}</span>
+                      </Detail>
+                      <Detail label="Till">
+                        <span className="tabular-nums">{formatStampIn(event.endsAt, timezone)}</span>
+                      </Detail>
+                      {event.type === 'meeting' && (
+                        <>
+                          <Detail label="Where">
+                            {/^https?:\/\//i.test(event.location ?? '') ? (
+                              <LocationLink url={event.location ?? ''} />
+                            ) : (
+                              <span className="break-words">{event.location}</span>
+                            )}
+                          </Detail>
+                          <Detail label="Visibility">
+                            {event.visibility === 'private' ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Lock size={13} strokeWidth={2} aria-hidden className="text-ink-3" />
+                                Private
+                              </span>
+                            ) : (
+                              'Open to everyone'
+                            )}
+                          </Detail>
+                        </>
+                      )}
+                      <Detail label={event.type === 'meeting' ? 'Host' : 'Posted by'}>
+                        {event.createdByName ?? <Muted>Deleted user</Muted>}
+                      </Detail>
+                      {event.type === 'meeting' && event.visibility === 'private' && (
+                        <Detail label="Invited">
+                          {event.members.length ? (
+                            event.members.map((member) => member.fullName).join(', ')
+                          ) : (
+                            <Muted>No one else</Muted>
+                          )}
+                        </Detail>
+                      )}
+                      {event.cancelReason && <Detail label="Why cancelled">{event.cancelReason}</Detail>}
+                    </Panel>
                   )}
 
                   {event.description && (
                     <Panel
-                      title={event.type === 'meeting' ? 'Agenda' : event.type === 'task' ? 'Details' : 'Announcement'}
+                      title={
+                        event.type === 'meeting'
+                          ? 'Agenda'
+                          : event.type === 'task'
+                            ? 'Details'
+                            : event.type === 'followup'
+                              ? 'Notes'
+                              : 'Announcement'
+                      }
                       plain
                     >
                       <p className="px-3.5 py-3 text-body leading-6 break-words whitespace-pre-wrap text-ink">
@@ -355,9 +492,11 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
         width="compact"
         title={`Delete this ${event ? TYPE_LABEL[event.type].toLowerCase() : 'event'}?`}
         description={
-          isTask
-            ? 'It disappears for its creator and the person doing it. This can’t be undone.'
-            : 'It disappears from everyone’s calendar. This can’t be undone.'
+          isFollowup
+            ? 'It disappears from the calendar. The deal’s history keeps a note that it was deleted.'
+            : isTask
+              ? 'It disappears for its creator and the person doing it. This can’t be undone.'
+              : 'It disappears from everyone’s calendar. This can’t be undone.'
         }
         confirmLabel="Delete"
         pendingLabel="Deleting…"
@@ -372,12 +511,11 @@ export function EventDrawer({ state, day, timezone, now, viewer, onClose, onCrea
   )
 }
 
-
 /** A task's facts: who, when it's due, and whatever its workflow is holding (a hold, a request, notes). */
 function TaskDetails({ event, timezone, viewerId }: { event: CalendarEvent; timezone: string; viewerId: string }) {
   const status = event.effectiveStatus
   const person = (id: string | null, name: string | null) =>
-    name ? (id === viewerId ? `${name} (you)` : name) : <Muted>Deleted user</Muted>
+    name ? id === viewerId ? `${name} (you)` : name : <Muted>Deleted user</Muted>
   return (
     <Panel title="Details">
       <Detail label="Status">
@@ -420,6 +558,58 @@ function TaskDetails({ event, timezone, viewerId }: { event: CalendarEvent; time
       {event.completionRemarks && <Detail label="Completion notes">{event.completionRemarks}</Detail>}
     </Panel>
   )
+}
+
+/** A follow-up's facts: the client and pipeline (from its deal), who, when, and how it ended. */
+export function FollowupDetails({
+  event,
+  timezone,
+  viewerId,
+}: {
+  event: CalendarEvent
+  timezone: string
+  viewerId: string
+}) {
+  const status = event.effectiveStatus
+  const person = (id: string | null, name: string | null) =>
+    name ? id === viewerId ? `${name} (you)` : name : <Muted>Deleted user</Muted>
+  return (
+    <Panel title="Details">
+      <Detail label="Status">
+        <StatusTag status={status} />
+      </Detail>
+      <Detail label="Client">{event.clientName ?? <Muted>Deleted client</Muted>}</Detail>
+      <Detail label="Pipeline">{event.pipelineName ?? <Muted>None</Muted>}</Detail>
+      <Detail label="Follow up on">
+        <span className={`tabular-nums ${status === 'failed' ? 'font-medium text-danger/75' : ''}`}>
+          {formatStampIn(event.endsAt, timezone)}
+        </span>
+      </Detail>
+      <Detail label="Assigned to">{person(event.assigneeId, event.assigneeName)}</Detail>
+      <Detail label="Created by">{person(event.createdBy, event.createdByName)}</Detail>
+    </Panel>
+  )
+}
+
+/**
+ * How a follow-up ended (or why it's stuck), each in its own box under the
+ * facts: the outcome, why it failed, the cancel request, why it was cancelled.
+ */
+export function FollowupResult({ event }: { event: CalendarEvent }) {
+  const status = event.effectiveStatus
+  const box = (title: string, text: string | null, empty?: string) => (
+    <Panel title={title} plain>
+      <p className="px-3.5 py-3 text-body leading-6 break-words whitespace-pre-wrap text-ink">
+        {text ?? <Muted>{empty}</Muted>}
+      </p>
+    </Panel>
+  )
+  if (status === 'completed' && event.completionRemarks) return box('Outcome', event.completionRemarks)
+  if (status === 'failed') return box('Why it failed', event.failedReason, 'Not given yet')
+  if (status === 'request_cancelation') return box('Asked to cancel', event.cancelReason, 'No reason given')
+  if (status === 'cancelled' && event.cancelReason) return box('Why cancelled', event.cancelReason)
+  if (status === 'follow_up' && event.reopenReason) return box('Why reopened', event.reopenReason)
+  return null
 }
 
 /** A meeting link with Copy (✓ once copied) and Open (new tab) beside it. */

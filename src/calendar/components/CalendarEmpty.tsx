@@ -1,6 +1,9 @@
+import { ChevronRight, Plus, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Button } from '@/components/Button'
 import { IllustrationButton } from '@/components/IllustrationButton'
-import type { CalendarEventType } from '../api'
-import { NewEventMenu } from './NewEventMenu'
+import { TYPE_LABEL, type CalendarEventType } from '../api'
+import { TYPE_ICON } from '../lib/type-icon'
 
 interface CalendarEmptyProps {
   /** What the viewer can create; the first one is what the drawing starts. */
@@ -12,6 +15,15 @@ const DRAWING_LABEL: Record<CalendarEventType, string> = {
   meeting: 'Schedule a meeting on this day',
   announcement: 'Post an announcement on this day',
   task: 'Create a task on this day',
+  followup: 'Schedule a follow-up on this day',
+}
+
+/** What each type is, under its name in the chooser. */
+const TYPE_HINT: Record<CalendarEventType, string> = {
+  meeting: 'Invite people to meet, in person or online',
+  announcement: 'Tell everyone something on this day',
+  task: 'Give someone work with a deadline',
+  followup: 'Call or visit a client about their deal',
 }
 
 /**
@@ -23,8 +35,10 @@ export function CalendarEmpty({ types, onCreate }: CalendarEmptyProps) {
   // Meetings first when the role can schedule them; the drawing starts the first type.
   const ordered = types.includes('meeting') ? ['meeting' as const, ...types.filter((t) => t !== 'meeting')] : types
   const first = ordered[0]
+  // Create opens a chooser over the whole panel (not a small menu): the empty day has the room.
+  const [choosing, setChoosing] = useState(false)
   return (
-    <div className="grid flex-1 place-items-center px-5 py-8 text-center">
+    <div className="relative grid flex-1 place-items-center px-5 py-8 text-center">
       <div className="max-w-xs">
         <IllustrationButton
           label={first ? DRAWING_LABEL[first] : ''}
@@ -40,10 +54,110 @@ export function CalendarEmpty({ types, onCreate }: CalendarEmptyProps) {
         </p>
         {first && (
           <div className="mt-4">
-            <NewEventMenu types={ordered} onPick={onCreate} label="Create" align="center" />
+            {ordered.length === 1 ? (
+              <Button variant="primary" onClick={() => onCreate(first)}>
+                <Plus size={16} strokeWidth={2} aria-hidden />
+                Create {TYPE_LABEL[first].toLowerCase()}
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={() => setChoosing(true)} aria-haspopup="dialog" aria-expanded={choosing}>
+                <Plus size={16} strokeWidth={2} aria-hidden />
+                Create
+              </Button>
+            )}
           </div>
         )}
       </div>
+      {choosing && (
+        <TypeChooser
+          types={ordered}
+          onPick={(type) => {
+            setChoosing(false)
+            onCreate(type)
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * The types to create, as large rows filling the events panel. Escape, ✕ or a
+ * click on the backdrop closes it; focus starts on the first choice.
+ */
+function TypeChooser({
+  types,
+  onPick,
+  onClose,
+}: {
+  types: CalendarEventType[]
+  onPick: (type: CalendarEventType) => void
+  onClose: () => void
+}) {
+  const headingId = useId()
+  const firstRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    firstRef.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div
+      role="dialog"
+      aria-labelledby={headingId}
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+      className="absolute inset-0 z-10 flex flex-col transition-opacity duration-enter ease-out-expo starting:opacity-0 bg-canvas/95 px-4 py-4 text-left backdrop-blur-sm"
+    >
+      <div className="flex items-center gap-2">
+        <h3 id={headingId} className="flex-1 text-title font-semibold tracking-title text-ink">
+          What do you want to add?
+        </h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
+        >
+          <X size={18} strokeWidth={1.9} aria-hidden />
+        </button>
+      </div>
+      <ul className="mt-4 flex flex-col gap-2.5">
+        {types.map((type, index) => {
+          const Icon = TYPE_ICON[type]
+          return (
+            <li key={type}>
+              <button
+                ref={index === 0 ? firstRef : undefined}
+                type="button"
+                onClick={() => onPick(type)}
+                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-lg bg-surface px-4 py-3.5 text-left shadow-lift transition-colors hover:bg-surface-hover"
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary-soft text-secondary-text">
+                  <Icon size={19} strokeWidth={2} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body font-semibold text-ink">{TYPE_LABEL[type]}</span>
+                  <span className="block text-label text-ink-3">{TYPE_HINT[type]}</span>
+                </span>
+                <ChevronRight
+                  size={17}
+                  strokeWidth={2}
+                  aria-hidden
+                  className="shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5"
+                />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

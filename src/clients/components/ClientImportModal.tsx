@@ -100,7 +100,7 @@ export function ClientImportModal({
   const [importId, setImportId] = useState<string | null>(null)
   /** Fetching the new clients' ids failed: nothing was sent to the pipeline yet. */
   const [idsFailed, setIdsFailed] = useState(false)
-  const pipelineRun = useAddToPipeline()
+  const pipelineRun = useAddToPipeline({ origin: 'import' })
   const stage = pipeline?.stages.find((item) => item.id === stageId) ?? pipeline?.stages[0] ?? null
   const where = pipeline ? (stage ? `${pipeline.name} › ${stage.name}` : pipeline.name) : ''
   const addingToPipeline = pipelineRun.phase === 'running'

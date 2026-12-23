@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { CalendarEvent, EffectiveStatus, TaskStatus } from '../api'
+import type { CalendarEvent, EffectiveStatus, FollowupStatus, TaskStatus } from '../api'
 
 /** setTimeout can't wait longer than this (about 24.8 days); re-arm after it. */
 const MAX_DELAY = 2_147_483_647
 
-type Clocked = Pick<CalendarEvent, 'type' | 'status' | 'startsAt' | 'endsAt' | 'previousStatus' | 'holdUntil'>
+type Clocked = Pick<CalendarEvent, 'type' | 'status' | 'startsAt' | 'endsAt' | 'previousStatus' | 'holdUntil'> &
+  Partial<Pick<CalendarEvent, 'dueDayStart'>>
 
 /** Only these fail when the deadline passes (backend FAILABLE_TASK_STATUSES). */
 const FAILABLE: readonly TaskStatus[] = ['assigned', 'progress']
@@ -23,6 +24,12 @@ export function taskStatusAt(task: Clocked, now: number): TaskStatus {
   return status
 }
 
+/** A follow-up's status now (F4), the backend's `followupStatusAt`: past its time it's failed. */
+export function followupStatusAt(row: Pick<CalendarEvent, 'status' | 'endsAt'>, now: number): FollowupStatus {
+  const status = row.status as FollowupStatus
+  return status === 'follow_up' && Date.parse(row.endsAt) <= now ? 'failed' : status
+}
+
 /**
  * The status right now, the same rule the server uses: tasks by their
  * workflow and deadline (T8); announcements and meetings upcoming → live →
@@ -30,6 +37,7 @@ export function taskStatusAt(task: Clocked, now: number): TaskStatus {
  */
 export function statusAt(event: Clocked, now: number): EffectiveStatus {
   if (event.type === 'task') return taskStatusAt(event, now)
+  if (event.type === 'followup') return followupStatusAt(event, now)
   if (event.status === 'cancelled') return 'cancelled'
   if (now < Date.parse(event.startsAt)) return 'upcoming'
   if (now < Date.parse(event.endsAt)) return 'live'
@@ -38,6 +46,11 @@ export function statusAt(event: Clocked, now: number): EffectiveStatus {
 
 /** The instants at which an event's status can change by itself. */
 function edgesOf(event: Clocked): number[] {
+  // A follow-up fails at its time; on its day the assignee's steps open up.
+  if (event.type === 'followup') {
+    if (event.status !== 'follow_up') return []
+    return event.dueDayStart ? [Date.parse(event.dueDayStart), Date.parse(event.endsAt)] : [Date.parse(event.endsAt)]
+  }
   if (event.type === 'task') {
     const edges = [Date.parse(event.endsAt)]
     if (event.status === 'on_hold' && event.holdUntil) edges.push(Date.parse(event.holdUntil))

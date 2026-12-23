@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Briefcase, Crown, Info, Lock, Users, X, type LucideIcon } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/Button'
 import { FormError } from '@/components/FormField'
@@ -15,16 +15,17 @@ import {
 } from '@/lib/access'
 import { ApiError } from '@/lib/api'
 import { ROLE_LABEL, type MemberRole } from '@/lib/auth'
+import { organisationQuery, type Organisation } from '@/lib/organisation'
+import { OrganisationDrawer } from './OrganisationDrawer'
 
 const failure = (error: unknown, fallback: string) =>
   error instanceof ApiError && error.status !== 500 ? error.message : fallback
 
-const ROLE_ICON: Record<MemberRole, LucideIcon> = { owner: Crown, manager: Briefcase, staff: Users }
 
 const ROLE_HINT: Record<MemberRole, string> = {
   owner: 'Everything, always. Can’t be changed.',
-  manager: 'Runs pipelines and the team’s deals.',
-  staff: 'Works their own deals.',
+  manager: 'Configure access for managers.',
+  staff: 'Configure access for staff.',
 }
 
 /**
@@ -44,13 +45,14 @@ const parentOf = (item: AccessItem) => NEEDS[item.key] ?? item.parentKey
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 
 /**
- * Admin › Users › Roles: one card per role. Opening Manager or Staff shows its
- * permission list; everyone with that role gets exactly that list
- * (docs/role-permissions.md). The Owner's card opens a read-only view.
+ * Admin › Users › Manage: the Organisation card (the company's profile, in
+ * place of an Owner card: the Owner holds everything) and the Manager and
+ * Staff cards, which open their permission lists (docs/role-permissions.md).
  */
 export function RolesPanel() {
   const { data, isPending, isError, refetch } = useQuery(rolesQuery())
   const [open, setOpen] = useState<MemberRole | null>(null)
+  const [organisationOpen, setOrganisationOpen] = useState(false)
   const role = data?.roles.find((item) => item.role === open) ?? null
 
   if (isPending) {
@@ -75,73 +77,36 @@ export function RolesPanel() {
 
   return (
     <>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3" aria-label="Roles">
-        {data.roles.map((summary) => (
-          <li key={summary.role} className="flex">
-            <RoleCard
-              summary={summary}
-              total={itemsForRole(data.items, summary.role).length}
-              onOpen={() => setOpen(summary.role)}
-            />
-          </li>
-        ))}
+      <ul className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3" aria-label="Manage">
+        <li className="flex sm:col-span-2 xl:col-span-1">
+          <OrganisationCard onOpen={() => setOrganisationOpen(true)} />
+        </li>
+        {data.roles
+          .filter((summary) => !summary.locked)
+          .map((summary) => (
+            <li key={summary.role} className="flex">
+              <RoleCard
+                summary={summary}
+                total={itemsForRole(data.items, summary.role).length}
+                onOpen={() => setOpen(summary.role)}
+              />
+            </li>
+          ))}
       </ul>
       <RoleDrawer role={role} items={data.items} onClose={() => setOpen(null)} />
+      <OrganisationDrawer open={organisationOpen} onClose={() => setOrganisationOpen(false)} />
     </>
   )
 }
 
-/** The Roles tab's header button: how roles work, in a small drop-down. */
-export function RolesInfoButton() {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const panelId = useId()
+/** How many of the profile's fields are filled, for the card's meter. */
+const organisationFilled = (o: Organisation) =>
+  [o.name, o.logo, o.address, o.pinCode, o.gstin, o.docPrefix].filter(Boolean).length
 
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  return (
-    <div ref={ref} className="relative">
-      <Button
-        variant="secondary"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label="How roles work"
-        title="How roles work"
-        className="w-9 px-0!"
-      >
-        <Info size={16} strokeWidth={2} className="shrink-0" aria-hidden />
-      </Button>
-      {open && (
-        <div
-          id={panelId}
-          role="note"
-          className="absolute right-0 z-20 mt-1 w-72 rounded-lg bg-surface px-3.5 py-3 text-label text-ink-2 shadow-dialog"
-        >
-          Everyone gets the permissions of their role. Change a role here and it applies to all its people the next
-          time they open a page.
-        </div>
-      )}
-    </div>
-  )
-}
-
-function RoleCard({ summary, total, onOpen }: { summary: RoleSummary; total: number; onOpen: () => void }) {
-  const Icon = ROLE_ICON[summary.role]
+/** The company's profile card: its name, GSTIN and state, and how complete it is. */
+function OrganisationCard({ onOpen }: { onOpen: () => void }) {
+  const { data } = useQuery(organisationQuery())
+  const filled = data ? organisationFilled(data) : 0
   return (
     <button
       type="button"
@@ -150,26 +115,67 @@ function RoleCard({ summary, total, onOpen }: { summary: RoleSummary; total: num
       className="card-3d relative flex min-h-36 w-full flex-col justify-between rounded-xl p-5 text-left"
     >
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary-soft text-secondary-text">
-          <Icon size={18} strokeWidth={2} aria-hidden />
-        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-body font-semibold text-ink">
-            {ROLE_LABEL[summary.role]}
-            {summary.locked && (
-              <Lock size={13} strokeWidth={2.2} className="text-ink-3" aria-label="Can’t be changed" />
-            )}
-          </h2>
-          <p className="mt-0.5 text-label text-ink-2">{ROLE_HINT[summary.role]}</p>
+          <p className="text-micro font-semibold tracking-wide text-secondary-text uppercase">Organisation</p>
+          <h2 className="truncate text-body font-semibold text-ink">{data?.name ?? 'Your organisation'}</h2>
+          <p className="mt-0.5 truncate text-label text-ink-2">
+            {data ? (data.gstin ? `GSTIN ${data.gstin}` : 'No GSTIN yet') + ` · ${data.stateName}` : '\u00a0'}
+          </p>
         </div>
+        <ChevronRight size={18} strokeWidth={2} className="mt-1 shrink-0 text-ink-3" aria-hidden />
       </div>
-      <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3 text-caption text-ink-3">
-        <span className="tabular-nums">{people(summary.memberCount)}</span>
-        <span className="tabular-nums">
-          {summary.locked ? 'All permissions' : `${summary.keys.length} of ${total} permissions`}
-        </span>
+      <div className="mt-4 border-t border-line pt-3">
+        <div className="flex items-center justify-between gap-2 text-caption text-ink-3">
+          <span>Organisation settings</span>
+          <span className="tabular-nums">{filled} of 6 filled</span>
+        </div>
+        <Meter value={filled / 6} />
       </div>
     </button>
+  )
+}
+
+/** Each role card has its own tag: Manager in green, Staff in grey. */
+const ROLE_LOOK: Record<'manager' | 'staff', { tagClass: string; tag: string }> = {
+  manager: { tagClass: 'text-secondary-text', tag: 'Leads the team' },
+  staff: { tagClass: 'text-ink-3', tag: 'Does the work' },
+}
+
+function RoleCard({ summary, total, onOpen }: { summary: RoleSummary; total: number; onOpen: () => void }) {
+  const look = ROLE_LOOK[summary.role === 'manager' ? 'manager' : 'staff']
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      className="card-3d relative flex min-h-36 w-full flex-col justify-between rounded-xl p-5 text-left"
+    >
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className={`text-micro font-semibold tracking-wide uppercase ${look.tagClass}`}>{look.tag}</p>
+          <h2 className="text-body font-semibold text-ink">{ROLE_LABEL[summary.role]}</h2>
+          <p className="mt-0.5 text-label text-ink-2">{ROLE_HINT[summary.role]}</p>
+        </div>
+        <ChevronRight size={18} strokeWidth={2} className="mt-1 shrink-0 text-ink-3" aria-hidden />
+      </div>
+      <div className="mt-4 border-t border-line pt-3">
+        <div className="flex items-center justify-between gap-2 text-caption text-ink-3">
+          <span className="tabular-nums">{people(summary.memberCount)}</span>
+          <span className="tabular-nums">
+            {summary.keys.length} of {total} permissions
+          </span>
+        </div>
+      </div>
+    </button>
+  )
+}
+
+/** A thin progress meter under a card's counts. */
+function Meter({ value }: { value: number }) {
+  return (
+    <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover">
+      <div className="h-full rounded-full bg-secondary" style={{ width: `${Math.round(Math.min(1, value) * 100)}%` }} />
+    </div>
   )
 }
 

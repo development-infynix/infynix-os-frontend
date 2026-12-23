@@ -1,6 +1,6 @@
-import { keepPreviousData, queryOptions } from '@tanstack/react-query'
-import type { AssignmentRule, BoardColumns, CrmDeal, CrmPipeline, CrmStage } from '@/crm/types'
-import { api } from './api'
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
+import type { AssignmentRule, BoardColumns, CrmDeal, CrmDealHistoryPage, CrmPipeline, CrmStage } from '@/crm/types'
+import { ApiError, api } from './api'
 
 /** Every CRM query starts with this key: invalidate it after a change. */
 export const CRM_KEY = ['crm'] as const
@@ -219,7 +219,7 @@ export const crmPipelineDeleteImpactQuery = (id: string) =>
 /** Deletes the pipeline with its deals, stages and access list. Clients stay. */
 export const deleteCrmPipeline = (id: string) => api<void>(`/crm/pipelines/${id}`, { method: 'DELETE' })
 
-/* ── Deal assignment (docs/user-deals-assignment.md) ─────────────────────── */
+/* ── Deal assignment (docs/crm-module.md Part 2) ─────────────────────── */
 
 export type SourceCounts = Partial<Record<AssignmentRule, number>>
 
@@ -269,7 +269,10 @@ export const distributeCrmDeals = (pipelineId: string, method: 'round_robin' | '
   })
 
 /** One chunk: unassign a person's deals and/or one source's deals. */
-export const unassignCrmDeals = (pipelineId: string, scope: { userId?: string; source?: AssignmentRule }) =>
+export const unassignCrmDeals = (
+  pipelineId: string,
+  scope: { userId?: string; source?: AssignmentRule; confirmFollowups?: boolean },
+) =>
   api<{ unassigned: number; remaining: number }>(`/crm/pipelines/${pipelineId}/assignments/unassign`, {
     method: 'POST',
     body: JSON.stringify(scope),
@@ -305,8 +308,28 @@ export const saveCrmAccessList = (
   })
 
 /** A hand-picked owner (or none) for one deal. */
-export const setCrmDealOwner = (dealId: string, ownerId: string | null) =>
-  api<CrmDeal>(`/crm/deals/${dealId}/owner`, { method: 'PATCH', body: JSON.stringify({ ownerId }) })
+export const setCrmDealOwner = (dealId: string, ownerId: string | null, confirmFollowups = false) =>
+  api<CrmDeal>(`/crm/deals/${dealId}/owner`, {
+    method: 'PATCH',
+    body: JSON.stringify({ ownerId, ...(confirmFollowups ? { confirmFollowups } : {}) }),
+  })
+
+/**
+ * F15 (docs/crm-module.md Part 6): an owner change that would move or cancel open
+ * follow-ups answers 409 `followups_affected` until it's confirmed.
+ */
+export function followupsAffected(caught: unknown): { count: number; effect: 'move' | 'cancel' } | null {
+  if (!(caught instanceof ApiError) || caught.status !== 409 || caught.code !== 'followups_affected') return null
+  return { count: Number(caught.details.count) || 0, effect: caught.details.effect === 'move' ? 'move' : 'cancel' }
+}
+
+/** "This deal has 2 open follow-ups. Unassigning it will cancel them." */
+export function followupsAlert(count: number, effect: 'move' | 'cancel', subject: string, toName?: string) {
+  const n = `${count} open follow-up${count === 1 ? '' : 's'}`
+  return effect === 'cancel'
+    ? `${subject} ${n}. Unassigning will cancel ${count === 1 ? 'it' : 'them'}.`
+    : `${subject} ${n}. Reassigning will move ${count === 1 ? 'it' : 'them'} to ${toName ?? 'the new owner'}.`
+}
 
 /** Runs a chunked tool until nothing remains, reporting progress after each chunk. */
 export async function runInChunks(
@@ -332,7 +355,7 @@ export const deleteCrmDeal = (id: string) => api<void>(`/crm/deals/${id}`, { met
 export const deleteCrmDeals = (dealIds: string[]) =>
   api<{ deleted: number; missing: number }>('/crm/deals/delete', { method: 'POST', body: JSON.stringify({ dealIds }) })
 
-/* ── Deal transfer (docs/deal-transfer.md) ─────────────────────────────── */
+/* ── Deal transfer (docs/crm-module.md Part 3) ─────────────────────────────── */
 
 /** Deals per transfer request (the endpoint's maximum). */
 export const TRANSFER_CHUNK = 500
@@ -374,5 +397,31 @@ export interface AddCrmDealsResult {
 }
 
 /** Adds existing clients (up to CRM_BULK_CHUNK) as deals in one stage of a pipeline. */
-export const addCrmDeals = (input: { pipelineId: string; stageId?: string; clientIds: string[] }) =>
+/** `origin` goes into each new deal's history: picked on the Clients page, or added from an import. */
+export const addCrmDeals = (input: {
+  pipelineId: string
+  stageId?: string
+  clientIds: string[]
+  origin?: 'clients' | 'import'
+}) =>
   api<AddCrmDealsResult>('/crm/deals/bulk', { method: 'POST', body: JSON.stringify(input) })
+
+/** A deal's history, 50 entries a page, newest first; Load more fetches the next page. */
+export const crmDealHistoryQuery = (dealId: string) =>
+  infiniteQueryOptions({
+    queryKey: [...CRM_KEY, 'deal', dealId, 'history'],
+    queryFn: ({ pageParam }) =>
+      api<CrmDealHistoryPage>(
+        `/crm/deals/${dealId}/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: Boolean(dealId),
+  })
+
+/** Replaces a deal's remarks (null clears them); the old text goes into its history. */
+export const setCrmDealRemarks = (dealId: string, remarks: string | null) =>
+  api<{ remarks: string | null }>(`/crm/deals/${dealId}/remarks`, {
+    method: 'PATCH',
+    body: JSON.stringify({ remarks }),
+  })

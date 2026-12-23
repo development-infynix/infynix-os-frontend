@@ -31,6 +31,8 @@ export function AccessUsersTab({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [handover, setHandover] = useState<AccessCandidate[] | null>(null)
+  /** Open follow-ups on the deals being handed over (F15), from the server's 409. */
+  const [handoverFollowups, setHandoverFollowups] = useState(0)
   const [saved, setSaved] = useState(false)
 
   if (list.isPending) {
@@ -78,7 +80,13 @@ export function AccessUsersTab({
       setHandover(null)
       setSaved(true)
     } catch (caught) {
-      setError(caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t save. Try again.')
+      // People leaving own deals: the server says so (with their open follow-ups), so ask where they go.
+      if (!choice && caught instanceof ApiError && caught.status === 409 && Array.isArray(caught.details.owners)) {
+        setHandoverFollowups(Number(caught.details.followups) || 0)
+        setHandover(leavingWithDeals)
+      } else {
+        setError(caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t save. Try again.')
+      }
     } finally {
       setSaving(false)
       onBusyChange(false)
@@ -146,7 +154,7 @@ export function AccessUsersTab({
             variant="primary"
             disabled={!changed}
             loading={saving && !handover}
-            onClick={() => (leavingWithDeals.length ? setHandover(leavingWithDeals) : void save())}
+            onClick={() => void save()}
           >
             Save access
           </Button>
@@ -155,6 +163,7 @@ export function AccessUsersTab({
 
       <HandoverDialog
         leaving={handover}
+        followups={handoverFollowups}
         staying={people.filter((p) => ticked.has(p.userId) && p.eligible)}
         saving={saving}
         onCancel={() => setHandover(null)}
@@ -167,12 +176,15 @@ export function AccessUsersTab({
 /** People leaving the list own deals: unassign them, or transfer them all to someone staying. */
 function HandoverDialog({
   leaving,
+  followups,
   staying,
   saving,
   onCancel,
   onChoose,
 }: {
   leaving: AccessCandidate[] | null
+  /** Open follow-ups on those deals: unassigning cancels them, transferring moves them (F15). */
+  followups: number
   staying: AccessCandidate[]
   saving: boolean
   onCancel: () => void
@@ -189,7 +201,11 @@ function HandoverDialog({
       onOpenChange={(open) => !open && !saving && onCancel()}
       busy={saving}
       title="Their deals need a new home"
-      description={`${names} ${leaving && leaving.length === 1 ? 'owns' : 'own'} ${number.format(total)} deal${total === 1 ? '' : 's'} in this pipeline.`}
+      description={`${names} ${leaving && leaving.length === 1 ? 'owns' : 'own'} ${number.format(total)} deal${total === 1 ? '' : 's'} in this pipeline.${
+        followups
+          ? ` They have ${number.format(followups)} open follow-up${followups === 1 ? '' : 's'}: unassigning cancels ${followups === 1 ? 'it' : 'them'}, transferring moves ${followups === 1 ? 'it' : 'them'} to the new owner.`
+          : ''
+      }`}
     >
       <div className="px-5 pt-4">
         <label className="flex flex-col gap-1.5">

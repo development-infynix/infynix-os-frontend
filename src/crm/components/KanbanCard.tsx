@@ -2,7 +2,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Check, ChevronsRight, Mail, Phone, SlidersHorizontal } from 'lucide-react'
 import { memo, type KeyboardEvent, type ReactNode } from 'react'
-import type { CrmDeal } from '../types'
+import type { CrmDeal, CrmDealFollowupBadge } from '../types'
 
 export interface KanbanCardProps {
   deal: CrmDeal
@@ -94,12 +94,16 @@ export const KanbanCard = memo(function KanbanCard({
       </dl>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-        <p
-          className={`min-w-0 truncate text-caption ${deal.ownerName ? 'font-medium text-ink-2' : 'text-ink-3'}`}
-          title={deal.ownerName ? `Owner: ${deal.ownerName}` : 'No owner yet'}
-        >
-          {deal.ownerName ?? 'Unassigned'}
-        </p>
+        {deal.followup ? (
+          <FollowupMark followup={deal.followup} owner={deal.ownerName} />
+        ) : (
+          <p
+            className={`min-w-0 truncate text-caption ${deal.ownerName ? 'font-medium text-ink-2' : 'text-ink-3'}`}
+            title={deal.ownerName ? `Owner: ${deal.ownerName}` : 'No owner yet'}
+          >
+            {deal.ownerName ?? 'Unassigned'}
+          </p>
+        )}
         <button
           type="button"
           onClick={(event) => {
@@ -116,6 +120,41 @@ export const KanbanCard = memo(function KanbanCard({
     </article>
   )
 })
+
+const FOLLOWUP_LABEL: Record<CrmDealFollowupBadge['status'], string> = {
+  follow_up: 'Follow-up',
+  failed: 'Follow-up failed',
+  request_cancelation: 'Cancel requested',
+  completed: 'Waiting for approval',
+}
+
+const stampFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+/**
+ * In place of the owner's name: a pulsing green dot and the follow-up's state
+ * (red, without the pulse, once it has failed). The owner and due time are in the tooltip.
+ */
+function FollowupMark({ followup, owner }: { followup: CrmDealFollowupBadge; owner: string | null }) {
+  const failed = followup.status === 'failed'
+  return (
+    <p
+      className={`flex min-w-0 items-center gap-2 text-caption font-semibold ${failed ? 'text-danger' : 'text-secondary-text'}`}
+      title={`Due ${stampFormat.format(new Date(followup.dueAt))}${owner ? ` · Owner: ${owner}` : ''}`}
+    >
+      <span aria-hidden className="relative flex size-2 shrink-0">
+        {!failed && <span className="absolute inset-0 animate-ping rounded-full bg-secondary opacity-60 motion-reduce:hidden" />}
+        <span className={`relative size-2 rounded-full ${failed ? 'bg-danger' : 'bg-secondary'}`} />
+      </span>
+      <span className="truncate">{FOLLOWUP_LABEL[followup.status]}</span>
+    </p>
+  )
+}
 
 function ContactRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
