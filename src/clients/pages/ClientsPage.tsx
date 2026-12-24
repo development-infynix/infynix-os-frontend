@@ -353,11 +353,9 @@ export function ClientsPage() {
                             />
                           </td>
                         )}
+                        {/* No tile in the desktop table: a box on every row is noise. The phone cards keep it. */}
                         <td className="max-w-0 px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <ContactTile />
-                            <p className="truncate font-medium text-ink">{client.name}</p>
-                          </div>
+                          <p className="truncate font-medium text-ink">{client.name}</p>
                         </td>
                         <td className="max-w-0 px-4 py-3">
                           <p className="truncate text-ink-2" title={client.email ?? undefined}>
