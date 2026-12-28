@@ -29,6 +29,8 @@ export interface MonthCalendarProps {
   isMuted?: (day: string) => boolean
   /** While the month's data loads. */
   busy?: boolean
+  /** Short cells, for a calendar inside a drop-down (Payments' date picker). */
+  compact?: boolean
   className?: string
 }
 
@@ -47,6 +49,7 @@ export function MonthCalendar({
   describeDay,
   isMuted,
   busy = false,
+  compact = false,
   className = '',
 }: MonthCalendarProps) {
   const days = monthGrid(month)
@@ -114,7 +117,9 @@ export function MonthCalendar({
               tabIndex={day === tabStop ? 0 : -1}
               onClick={() => onSelect(day)}
               onKeyDown={(event) => onKeyDown(event, day)}
-              className={`relative flex min-h-14 min-w-0 flex-col items-center gap-1 px-1 pt-1.5 pb-1 transition-colors focus-visible:z-10 sm:min-h-20 sm:pt-2.5 ${
+              className={`relative flex min-w-0 flex-col items-center gap-1 px-1 transition-colors focus-visible:z-10 ${
+                compact ? 'py-1' : 'min-h-14 pt-1.5 pb-1 sm:min-h-20 sm:pt-2.5'
+              } ${
                 index % 7 !== 6 ? 'border-r border-line' : ''
               } ${index < 35 ? 'border-b border-line' : ''} ${
                 isSelected

@@ -53,6 +53,8 @@ export interface CrmDeal {
   assignmentSource: AssignmentRule | null
   /** The deal's active follow-up (at most one): highlights the card. Null when none. */
   followup?: CrmDealFollowupBadge | null
+  /** Under the pipeline's payment rule: paid, due soon or due; null with no rule (backend docs/payments-plan.md). */
+  paymentStatus?: 'paid' | 'pending' | 'due' | null
   /** Only on the single-deal fetch (the drawer): the latest remarks. */
   remarks?: string | null
   /** Only on the single-deal fetch: the deal this one was copied from, while it exists. */
@@ -72,7 +74,7 @@ export interface CrmDealPerson {
   name: string | null
 }
 
-/** One line of a deal's history (backend docs/crm-module.md Part 5). */
+/** One line of a deal's history (backend docs/pipeline-module.md Part 5). */
 export interface CrmDealLog {
   id: string
   action:
@@ -101,6 +103,8 @@ export interface CrmDealLog {
     | 'followup_cancel_declined'
     | 'followup_cancel_withdrawn'
     | 'followup_approved'
+    | 'payment_recorded'
+    | 'payment_voided'
   actorId: string | null
   actorName: string | null
   details: {
@@ -126,7 +130,7 @@ export interface CrmDealLog {
       website?: { from: string | null; to: string | null }
       details?: boolean
     }
-    /* ---- Follow-up entries (docs/crm-module.md Part 6 F10) ---- */
+    /* ---- Follow-up entries (docs/pipeline-module.md Part 6 F10) ---- */
     eventId?: string
     title?: string
     /** The follow-up time, ISO. */
@@ -140,6 +144,14 @@ export interface CrmDealLog {
     /** On `followup_moved_away` / `followup_moved_here`: the other deal's client. */
     toClient?: string | null
     fromClient?: string | null
+    /* ---- Payment entries (backend docs/payments-plan.md) ---- */
+    paymentId?: string
+    amount?: string
+    method?: string
+    cycleNo?: number | null
+    cycleCount?: number | null
+    reference?: string | null
+    paidOn?: string
   }
   /** ISO timestamp. */
   createdAt: string

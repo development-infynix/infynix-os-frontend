@@ -18,13 +18,16 @@ import {
   Plus,
   UserRound,
   type LucideIcon,
+  IndianRupee,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
-import { crmDealHistoryQuery } from '@/lib/crm'
+import { crmDealHistoryQuery, type DealHistoryFilter } from '@/lib/crm'
+import { formatDay, formatMoney, METHOD_LABEL, type PaymentMethod } from '@/lib/payments'
 import { formatStamp } from '@/reports/lib/format'
 import type { AssignmentRule, CrmDealLog, CrmDealPerson, CrmDealPlace } from '../types'
+import { VoidPaymentAction } from './DealPayments'
 
 const RULE_LABEL: Record<AssignmentRule, string> = {
   creator: 'creator rule',
@@ -92,7 +95,7 @@ function Quote({ label, text }: { label: string; text: string | null | undefined
   )
 }
 
-/** Follow-up entries (docs/crm-module.md Part 6 F10). */
+/** Follow-up entries (docs/pipeline-module.md Part 6 F10). */
 function describeFollowup(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?: ReactNode } | null {
   const d = log.details
   // Done by the system (the clock, or the deal's owner changing), not by a person's choice.
@@ -284,6 +287,41 @@ function describe(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?:
   const forFollowup = describeFollowup(log)
   if (forFollowup) return forFollowup
   switch (log.action) {
+    case 'payment_recorded':
+    case 'payment_voided': {
+      const what = (
+        <>
+          <Strong>{formatMoney(d.amount ?? 0)}</Strong> for <Strong>“{d.title ?? 'Payment'}”</Strong>
+          {d.cycleNo && d.cycleCount && d.cycleCount > 1 ? ` (${d.cycleNo} of ${d.cycleCount})` : ''}
+        </>
+      )
+      const how = [
+        d.paidOn ? `Paid on ${formatDay(d.paidOn)}` : null,
+        d.method ? (METHOD_LABEL[d.method as PaymentMethod] ?? d.method) : null,
+        d.reference ? `Ref. ${d.reference}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      return log.action === 'payment_recorded'
+        ? {
+            icon: IndianRupee,
+            text: (
+              <>
+                {who(log)} recorded {what}
+              </>
+            ),
+            extra: how ? <p className="mt-1 text-caption text-ink-3 tabular-nums">{how}</p> : undefined,
+          }
+        : {
+            icon: IndianRupee,
+            text: (
+              <>
+                {who(log)} voided the payment of {what}
+              </>
+            ),
+            extra: <Quote label="Reason" text={d.reason} />,
+          }
+    }
     case 'created':
       return d.backfilled
         ? { icon: Plus, text: <>{who(log)} added this deal</> }
@@ -423,10 +461,56 @@ function describe(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?:
   }
 }
 
-/** The deal's History tab: newest first, 50 at a time, with Load more. */
-export function DealHistory({ dealId }: { dealId: string }) {
-  const history = useInfiniteQuery(crmDealHistoryQuery(dealId))
-  return <HistoryTimeline history={history} label="Deal history" describe={describe} automatic={isAutomaticDealLog} />
+const EMPTY_TITLE: Record<DealHistoryFilter, string> = {
+  all: 'No history yet',
+  payments: 'No payments yet',
+  updates: 'No updates yet',
+}
+
+/**
+ * The deal's History tab: newest first, 50 at a time, with Load more.
+ * Filtered to payments or updates (remarks) on the server. With Void
+ * payments, a recorded payment not yet voided offers Void under it.
+ */
+export function DealHistory({
+  dealId,
+  filter = 'all',
+  canVoidPayments = false,
+}: {
+  dealId: string
+  filter?: DealHistoryFilter
+  canVoidPayments?: boolean
+}) {
+  const history = useInfiniteQuery(crmDealHistoryQuery(dealId, filter))
+  const voided = new Set(
+    (history.data?.pages ?? [])
+      .flatMap((page) => page.items)
+      .filter((log) => log.action === 'payment_voided')
+      .map((log) => log.details.paymentId),
+  )
+  const describeWithVoid = (log: CrmDealLog): DescribedEntry => {
+    const entry = describe(log)
+    const paymentId = log.details.paymentId
+    if (!canVoidPayments || log.action !== 'payment_recorded' || !paymentId || voided.has(paymentId)) return entry
+    return {
+      ...entry,
+      extra: (
+        <>
+          {entry.extra}
+          <VoidPaymentAction paymentId={paymentId} />
+        </>
+      ),
+    }
+  }
+  return (
+    <HistoryTimeline
+      history={history}
+      label="Deal history"
+      describe={describeWithVoid}
+      automatic={isAutomaticDealLog}
+      emptyTitle={EMPTY_TITLE[filter]}
+    />
+  )
 }
 
 /** A deal-history entry (deals and follow-ups) in the timeline. */
@@ -450,11 +534,13 @@ export function HistoryTimeline<T extends { id: string; createdAt: string }>({
   label,
   describe,
   automatic,
+  emptyTitle = 'No history yet',
 }: {
   history: UseInfiniteQueryResult<InfiniteData<{ items: T[]; nextCursor: string | null }, unknown>, Error>
   label: string
   describe: (log: T) => DescribedEntry
   automatic?: (log: T) => boolean
+  emptyTitle?: string
 }) {
   const logs = history.data?.pages.flatMap((page) => page.items) ?? []
 
@@ -480,7 +566,7 @@ export function HistoryTimeline<T extends { id: string; createdAt: string }>({
       <div className="grid min-h-60 place-items-center px-6 text-center">
         <div className="max-w-[30ch]">
           <History size={22} strokeWidth={1.8} aria-hidden className="mx-auto text-ink-3" />
-          <p className="mt-2 text-body font-medium text-ink">No history yet</p>
+          <p className="mt-2 text-body font-medium text-ink">{emptyTitle}</p>
         </div>
       </div>
     )

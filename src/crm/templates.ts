@@ -14,7 +14,7 @@ export interface PipelineTemplate {
 /**
  * Starting boards for the create-pipeline wizard. Sales mirrors the backend's
  * default board; Clients follows the client lifecycle instead of a sale;
- * Opportunities is a B2B sale to companies (backend docs/crm-module.md Part 7).
+ * Opportunities is a B2B sale to companies (backend docs/pipeline-module.md Part 7).
  */
 export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
   {

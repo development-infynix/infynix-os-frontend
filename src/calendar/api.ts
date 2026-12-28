@@ -16,7 +16,7 @@ export type TaskStatus =
   | 'cancelled'
   | 'failed'
   | 'completed'
-/** Follow-ups (docs/crm-module.md Part 6 F3): failed also follows the clock (F4). */
+/** Follow-ups (docs/pipeline-module.md Part 6 F3): failed also follows the clock (F4). */
 export type FollowupStatus = 'follow_up' | 'request_cancelation' | 'completed' | 'failed' | 'cancelled' | 'approved'
 export type EffectiveStatus = TimeStatus | TaskStatus | FollowupStatus
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
@@ -237,7 +237,7 @@ export const createCalendarEvent = (
     | (FollowupInput & { type: 'followup' }),
 ) => api<CalendarEvent>('/calendar', { method: 'POST', body: JSON.stringify(body) })
 
-/* ---- Follow-up form (docs/crm-module.md Part 6 §3): pipeline → assignee → client ---- */
+/* ---- Follow-up form (docs/pipeline-module.md Part 6 §3): pipeline → assignee → client ---- */
 
 export const followupPipelinesQuery = () =>
   queryOptions({

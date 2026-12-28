@@ -39,7 +39,7 @@ const TAB_STORAGE_KEY = 'infynix-companies-tab'
 type Tab = 'companies' | 'imports'
 
 /**
- * Companies (backend docs/crm-module.md Part 7): the businesses the company
+ * Companies (backend docs/pipeline-module.md Part 7): the businesses the company
  * sells to. Their opportunities live in Companies pipelines.
  */
 export function CompaniesPage() {

@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 interface PaginationProps {
   page: number
@@ -10,6 +11,8 @@ interface PaginationProps {
   busy?: boolean
   /** What's being counted, plural: "users". */
   noun?: string
+  /** Replaces the range chip on the left (e.g. Payments' total received). */
+  summary?: ReactNode
   className?: string
 }
 
@@ -26,6 +29,7 @@ export function Pagination({
   onPageChange,
   busy = false,
   noun = 'items',
+  summary,
   className = '',
 }: PaginationProps) {
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1
@@ -38,20 +42,22 @@ export function Pagination({
     >
       {/* Left: the range and the total as one button-sized chip, split by a
           hairline. Screen readers get the sentence instead. */}
-      <p className="btn btn-secondary h-8 gap-2 px-2.5 text-label text-ink-2 tabular-nums hover:filter-none">
-        <span aria-hidden className="inline-flex items-center gap-2">
-          <span className="font-medium text-ink">
-            {first}–{last}
+      {summary ?? (
+        <p className="btn btn-secondary h-8 gap-2 px-2.5 text-label text-ink-2 tabular-nums hover:filter-none">
+          <span aria-hidden className="inline-flex items-center gap-2">
+            <span className="font-medium text-ink">
+              {first}–{last}
+            </span>
+            <span className="h-3.5 w-px bg-line-strong" />
+            <span>
+              <span className="font-medium text-ink">{total}</span> {noun}
+            </span>
           </span>
-          <span className="h-3.5 w-px bg-line-strong" />
-          <span>
-            <span className="font-medium text-ink">{total}</span> {noun}
+          <span className="sr-only">
+            Showing {first} to {last} of {total} {noun}
           </span>
-        </span>
-        <span className="sr-only">
-          Showing {first} to {last} of {total} {noun}
-        </span>
-      </p>
+        </p>
+      )}
       {/* Right: Previous | page | Next, one segmented chip like the left one. */}
       <div className="btn btn-secondary h-8 gap-0 overflow-hidden p-0 hover:filter-none">
         <button

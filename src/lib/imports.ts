@@ -9,7 +9,7 @@ const searchPath = (path: string, q: string) =>
   `/${path}?${new URLSearchParams({ page: '1', pageSize: '20', q }).toString()}`
 
 /**
- * Spreadsheet imports, for clients or for companies (backend docs/crm-module.md
+ * Spreadsheet imports, for clients or for companies (backend docs/pipeline-module.md
  * Part 7). The two work the same way; an ImportSubject says which API to call
  * and what to call the records, so the import screens serve both.
  */

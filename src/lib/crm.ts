@@ -250,7 +250,7 @@ export const crmPipelineDeleteImpactQuery = (id: string) =>
 /** Deletes the pipeline with its deals, stages and access list. Clients stay. */
 export const deleteCrmPipeline = (id: string) => api<void>(`/crm/pipelines/${id}`, { method: 'DELETE' })
 
-/* ── Deal assignment (docs/crm-module.md Part 2) ─────────────────────── */
+/* ── Deal assignment (docs/pipeline-module.md Part 2) ─────────────────────── */
 
 export type SourceCounts = Partial<Record<AssignmentRule, number>>
 
@@ -346,7 +346,7 @@ export const setCrmDealOwner = (dealId: string, ownerId: string | null, confirmF
   })
 
 /**
- * F15 (docs/crm-module.md Part 6): an owner change that would move or cancel open
+ * F15 (docs/pipeline-module.md Part 6): an owner change that would move or cancel open
  * follow-ups answers 409 `followups_affected` until it's confirmed.
  */
 export function followupsAffected(caught: unknown): { count: number; effect: 'move' | 'cancel' } | null {
@@ -386,7 +386,7 @@ export const deleteCrmDeal = (id: string) => api<void>(`/crm/deals/${id}`, { met
 export const deleteCrmDeals = (dealIds: string[]) =>
   api<{ deleted: number; missing: number }>('/crm/deals/delete', { method: 'POST', body: JSON.stringify({ dealIds }) })
 
-/* ── Deal transfer (docs/crm-module.md Part 3) ─────────────────────────────── */
+/* ── Deal transfer (docs/pipeline-module.md Part 3) ─────────────────────────────── */
 
 /** Deals per transfer request (the endpoint's maximum). */
 export const TRANSFER_CHUNK = 500
@@ -440,14 +440,19 @@ export const addCrmDeals = (input: {
 }) =>
   api<AddCrmDealsResult>('/crm/deals/bulk', { method: 'POST', body: JSON.stringify(input) })
 
-/** A deal's history, 50 entries a page, newest first; Load more fetches the next page. */
-export const crmDealHistoryQuery = (dealId: string) =>
+/** A deal's history, 50 entries a page, newest first; Load more fetches the next page. Optionally only payments or only updates (remarks). */
+export type DealHistoryFilter = 'all' | 'payments' | 'updates'
+
+export const crmDealHistoryQuery = (dealId: string, filter: DealHistoryFilter = 'all') =>
   infiniteQueryOptions({
-    queryKey: [...CRM_KEY, 'deal', dealId, 'history'],
-    queryFn: ({ pageParam }) =>
-      api<CrmDealHistoryPage>(
-        `/crm/deals/${dealId}/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
-      ),
+    queryKey: [...CRM_KEY, 'deal', dealId, 'history', filter],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams()
+      if (pageParam) params.set('cursor', pageParam)
+      if (filter !== 'all') params.set('filter', filter)
+      const query = params.toString()
+      return api<CrmDealHistoryPage>(`/crm/deals/${dealId}/history${query ? `?${query}` : ''}`)
+    },
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: Boolean(dealId),

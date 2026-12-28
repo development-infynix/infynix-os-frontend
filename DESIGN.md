@@ -222,7 +222,7 @@ A warm neutral field with one green signal; both themes are first-class.
 
 **The Tabular Rule.** Dates, counts, page numbers, last sign-in and any column that compares figures use `tabular-nums`. Prose never does.
 
-**The Sentence-Case Rule.** Buttons, labels and menu items are sentence case ("Add user", "Save changes", "Payments & Budget"). No title case, no all-caps except a semantic tag already defined as micro and the AGENCY wordmark.
+**The Sentence-Case Rule.** Buttons, labels and menu items are sentence case ("Add user", "Save changes", "Payments"). No title case, no all-caps except a semantic tag already defined as micro and the AGENCY wordmark.
 
 ## Layout
 

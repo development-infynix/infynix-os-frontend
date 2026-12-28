@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, ChevronsRight, Mail, Phone, SlidersHorizontal } from 'lucide-react'
+import { Check, ChevronsRight, IndianRupee, Mail, Phone, SlidersHorizontal } from 'lucide-react'
 import { memo, type KeyboardEvent, type ReactNode } from 'react'
 import type { CrmDeal, CrmDealFollowupBadge } from '../types'
 
@@ -104,18 +104,21 @@ export const KanbanCard = memo(function KanbanCard({
             {deal.ownerName ?? 'Unassigned'}
           </p>
         )}
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation()
-            onView?.(deal)
-          }}
-          onKeyDown={keepKeys}
-          className="btn btn-secondary h-7 gap-1 px-2.5 text-label"
-        >
-          View
-          <ChevronsRight size={14} strokeWidth={2} aria-hidden />
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {deal.paymentStatus && <PaymentMark status={deal.paymentStatus} />}
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onView?.(deal)
+            }}
+            onKeyDown={keepKeys}
+            className="btn btn-secondary h-7 gap-1 px-2.5 text-label"
+          >
+            View
+            <ChevronsRight size={14} strokeWidth={2} aria-hidden />
+          </button>
+        </div>
       </div>
     </article>
   )
@@ -153,6 +156,27 @@ function FollowupMark({ followup, owner }: { followup: CrmDealFollowupBadge; own
       </span>
       <span className="truncate">{FOLLOWUP_LABEL[followup.status]}</span>
     </p>
+  )
+}
+
+const PAYMENT_MARK: Record<NonNullable<CrmDeal['paymentStatus']>, { label: string; title: string; className: string }> = {
+  paid: { label: 'Paid', title: 'Payments are up to date', className: 'bg-secondary-soft text-secondary-text' },
+  pending: { label: 'Due soon', title: 'A payment is due within 7 days', className: 'bg-surface-hover text-ink-2' },
+  due: { label: 'Due', title: 'A payment is overdue', className: 'bg-danger-soft text-danger' },
+}
+
+/** The deal's payment status under the pipeline's rule: green paid, neutral due soon, red due. */
+function PaymentMark({ status }: { status: NonNullable<CrmDeal['paymentStatus']> }) {
+  const mark = PAYMENT_MARK[status]
+  return (
+    <span
+      title={mark.title}
+      className={`inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-caption font-semibold ${mark.className}`}
+    >
+      <IndianRupee size={12} strokeWidth={2.5} aria-hidden />
+      {mark.label}
+      <span className="sr-only">. {mark.title}.</span>
+    </span>
   )
 }
 

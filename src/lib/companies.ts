@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api } from './api'
 
-/** A business the company sells to: the subject of opportunities (backend docs/crm-module.md Part 7). */
+/** A business the company sells to: the subject of opportunities (backend docs/pipeline-module.md Part 7). */
 export interface Company {
   id: string
   name: string

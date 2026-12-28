@@ -61,7 +61,7 @@ const ACTIONS: CrmAction[] = [
   {
     key: 'payment-actions',
     title: 'Payment actions',
-    description: 'Enable payment-related actions in the current pipeline.',
+    description: 'Set what each deal in the current pipeline pays, once or on a schedule.',
     icon: CreditCard,
     scoped: true,
   },
@@ -82,6 +82,7 @@ interface CrmActionsProps {
   canManageStages?: boolean
   canAssign?: boolean
   canTransfer?: boolean
+  canPaymentRules?: boolean
   onManagePipelines?: () => void
   onCreatePipeline?: () => void
   /** Opens the stage drawer for the selected pipeline; absent when unavailable. */
@@ -90,6 +91,8 @@ interface CrmActionsProps {
   onAssignDeals?: () => void
   /** Opens the Deal transfer drawer set to Add or Move; absent without a pipeline. */
   onTransferDeals?: (action: 'copy' | 'move') => void
+  /** Opens the Payment actions drawer for the selected pipeline; absent without one. */
+  onPaymentActions?: () => void
   /** False when there are no pipelines yet: Manage has nothing to manage. */
   hasPipelines?: boolean
 }
@@ -111,11 +114,13 @@ export function CrmActions({
   canManageStages = false,
   canAssign = false,
   canTransfer = false,
+  canPaymentRules = false,
   onManagePipelines,
   onCreatePipeline,
   onManageStages,
   onAssignDeals,
   onTransferDeals,
+  onPaymentActions,
   hasPipelines = false,
 }: CrmActionsProps) {
   const pipelineMenu: CardMenuItem[] | undefined =
@@ -137,13 +142,13 @@ export function CrmActions({
         { label: 'Move to pipeline', icon: ArrowLeftRight, onSelect: () => onTransferDeals('move') },
       ]
     : undefined
-  // Each card shows only when the role has its permission; the two placeholders always show.
+  // Each card shows only when the role has its permission; the Qualification placeholder always shows.
   const allowed: Record<CrmActionKey, boolean> = {
     'manage-pipeline': canManagePipelines,
     'manage-stages': canManageStages,
     'assign-deals': canAssign,
     'deal-transfer': canTransfer,
-    'payment-actions': true,
+    'payment-actions': canPaymentRules,
     'qualification-actions': true,
   }
   return (
@@ -157,7 +162,13 @@ export function CrmActions({
               action.key === 'manage-pipeline' ? pipelineMenu : action.key === 'deal-transfer' ? transferMenu : undefined
             }
             onClick={
-              action.key === 'manage-stages' ? onManageStages : action.key === 'assign-deals' ? onAssignDeals : undefined
+              action.key === 'manage-stages'
+                ? onManageStages
+                : action.key === 'assign-deals'
+                  ? onAssignDeals
+                  : action.key === 'payment-actions'
+                    ? onPaymentActions
+                    : undefined
             }
           />
         </li>

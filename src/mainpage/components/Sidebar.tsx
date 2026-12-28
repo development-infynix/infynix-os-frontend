@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
-  BarChart3,
   Building2,
   CalendarDays,
+  ClipboardList,
   FolderKanban,
   House,
   Images,
@@ -32,7 +32,7 @@ type NavPath =
   | '/crm'
   | '/calendar'
   | '/reports'
-  | '/payments-budget'
+  | '/payments'
   | '/project-management'
   | '/invoices'
   | '/media'
@@ -51,8 +51,8 @@ const MAIN_NAV: NavItem[] = [
   { to: '/companies', label: 'Companies', icon: Building2, access: 'companies' },
   { to: '/crm', label: 'Pipeline', icon: Route, access: 'crm' },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, access: 'calendar' },
-  { to: '/reports', label: 'Reports', icon: BarChart3, access: 'reports' },
-  { to: '/payments-budget', label: 'Payments & Budget', icon: Wallet, access: 'payments-budget' },
+  { to: '/reports', label: 'Reports', icon: ClipboardList, access: 'reports' },
+  { to: '/payments', label: 'Payments', icon: Wallet, access: 'payments' },
   {
     to: '/project-management',
     label: 'Project Management',

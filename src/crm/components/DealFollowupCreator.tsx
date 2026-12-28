@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Info, PhoneCall, Plus, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/Button'
 import { FormError, FormField } from '@/components/FormField'
 import { ApiError } from '@/lib/api'
@@ -23,13 +23,22 @@ import { formatStampIn, wallParts, zonedInstant } from '@/calendar/lib/zoned'
 import type { CrmDeal } from '../types'
 
 /**
- * Create follow-up, from the deal drawer (docs/crm-module.md Part 6 phase 2).
+ * Create follow-up, from the deal drawer (docs/pipeline-module.md Part 6 phase 2).
  * The deal fixes the pipeline, the client and the person: a follow-up always
  * goes to the deal's owner (F11). Managers and staff see only their own deals,
  * so it's theirs; the Owner's goes to whoever owns the deal. Only the title,
  * the time and notes are asked, in a form that opens in place under Remarks.
  */
-export function DealFollowupCreator({ deal, pipelineName }: { deal: CrmDeal; pipelineName: string }) {
+export function DealFollowupCreator({
+  deal,
+  pipelineName,
+  startSignal = 0,
+}: {
+  deal: CrmDeal
+  pipelineName: string
+  /** Bumped by the drawer's More › Schedule follow-up: opens the form. */
+  startSignal?: number
+}) {
   const session = useSession()
   const queryClient = useQueryClient()
   const headingId = useId()
@@ -47,6 +56,17 @@ export function DealFollowupCreator({ deal, pipelineName }: { deal: CrmDeal; pip
   const [errors, setErrors] = useState<{ title?: string; due?: string }>({})
   const [serverError, setServerError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const handledSignal = useRef(startSignal)
+  const formRef = useRef<HTMLDivElement>(null)
+
+  // More › Schedule follow-up: open the form once the timezone is known, and bring it into view.
+  useEffect(() => {
+    if (startSignal === handledSignal.current || !timezone) return
+    handledSignal.current = startSignal
+    start()
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per signal
+  }, [startSignal, timezone])
 
   if (!canCreate) return null
   const viewerId = session.user.id
@@ -114,7 +134,7 @@ export function DealFollowupCreator({ deal, pipelineName }: { deal: CrmDeal; pip
       {/* One box that is first the button, then the form: the button's row becomes the form's header. */}
       {showCreate && (
         // The remarks card's footer: a row with the button, which becomes the form's header when it opens.
-        <div className="border-t border-line">
+        <div ref={formRef} className="border-t border-line">
           {open ? (
             <div className="flex h-10 items-center gap-2 border-b border-line bg-canvas/50 pr-1.5 pl-3.5">
               <PhoneCall size={14} strokeWidth={2} aria-hidden className="text-ink-3" />

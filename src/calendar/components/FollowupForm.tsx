@@ -57,7 +57,7 @@ export function newDue(day: string, now: { date: string; time: string }, timezon
 }
 
 /**
- * Create and edit a follow-up (docs/crm-module.md Part 6 §3). Creating is a
+ * Create and edit a follow-up (docs/pipeline-module.md Part 6 §3). Creating is a
  * cascade: the pipeline unlocks who it's for (people on that pipeline), which
  * unlocks the client, or the company in an Opportunities pipeline (their deals there). Without the Clients menu the
  * assignee is locked to the viewer (F7). Editing works the same way, starting

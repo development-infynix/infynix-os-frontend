@@ -43,6 +43,7 @@ import { DealOptionsMenu } from '../components/DealOptionsMenu'
 import { AddPipelineDrawer } from '../components/AddPipelineDrawer'
 import { ManagePipelinesDrawer } from '../components/ManagePipelinesDrawer'
 import { ManageStageDrawer } from '../components/ManageStageDrawer'
+import { PaymentRuleDrawer } from '../components/PaymentRuleDrawer'
 import { KanbanBoard, type BoardMove, type BoardScrollState, type KanbanBoardHandle } from '../components/KanbanBoard'
 import { PipelineSelect } from '../components/PipelineSelect'
 import { SearchDealsDialog } from '../components/SearchDealsDialog'
@@ -80,6 +81,10 @@ export function CrmPage() {
   const canManageStages = canSeeActions && hasAccess(session, 'crm.stages')
   const canAssign = canSeeActions && hasAccess(session, 'crm.assign')
   const canTransfer = canSeeActions && hasAccess(session, 'crm.transfer')
+  const canPaymentRules = canSeeActions && hasAccess(session, 'crm.payment_rules')
+  // Recording needs the Payments menu and its Record action; voiding its Void action.
+  const canRecordPayments = hasAccess(session, 'payments.record')
+  const canVoidPayments = hasAccess(session, 'payments.void')
   const canDeleteDeals = hasAccess(session, 'crm.delete')
   // Add/import deals: the Add deal menu (Form, Existing import, Import data).
   const canAddDeals = hasAccess(session, 'crm.add')
@@ -115,6 +120,7 @@ export function CrmPage() {
   const [creatingPipeline, setCreatingPipeline] = useState(false)
   const [managingPipelines, setManagingPipelines] = useState(false)
   const [managingStages, setManagingStages] = useState(false)
+  const [settingPayments, setSettingPayments] = useState(false)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   /** The deal open in the details drawer (from a card's View or a search result). */
   const [viewing, setViewing] = useState<CrmDeal | null>(null)
@@ -195,6 +201,7 @@ export function CrmPage() {
     setSelected(new Set())
     setMoveError(null)
     setManagingStages(false)
+    setSettingPayments(false)
   }
 
   function toggleSelected(id: string) {
@@ -586,6 +593,8 @@ export function CrmPage() {
               canManageStages={canManageStages}
               canAssign={canAssign}
               canTransfer={canTransfer}
+              canPaymentRules={canPaymentRules}
+              onPaymentActions={canPaymentRules && pipeline ? () => setSettingPayments(true) : undefined}
               onManagePipelines={() => setManagingPipelines(true)}
               onCreatePipeline={() => setCreatingPipeline(true)}
               onManageStages={canManageStages && pipeline ? () => setManagingStages(true) : undefined}
@@ -618,6 +627,8 @@ export function CrmPage() {
           stages={stages}
           canManage={canAssign}
           canDelete={canDeleteDeals}
+          canRecordPayments={canRecordPayments}
+          canVoidPayments={canVoidPayments}
           onTransfer={
             canTransfer && viewing
               ? (action) => {
@@ -650,6 +661,13 @@ export function CrmPage() {
           }}
         />
         <ManageStageDrawer open={managingStages} onOpenChange={setManagingStages} pipelineId={activePipelineId} />
+        <PaymentRuleDrawer
+          open={settingPayments}
+          onOpenChange={setSettingPayments}
+          pipelineId={activePipelineId}
+          pipelineName={pipeline?.name ?? 'this pipeline'}
+          dealWord={dealNoun(pipeline?.kind, { lower: true })}
+        />
         <DealOptionsMenu
           anchor={dealMenu?.anchor ?? null}
           dealName={dealMenu?.deal.name ?? ''}

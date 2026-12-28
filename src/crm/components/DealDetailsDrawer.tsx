@@ -1,5 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, Check, ChevronDown, CopyPlus, ExternalLink, Pencil, Trash2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  CopyPlus,
+  ExternalLink,
+  IndianRupee,
+  Filter,
+  MessageSquarePlus,
+  Pencil,
+  PhoneCall,
+  Plus,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Detail, Muted, Panel } from '@/components/DetailPanel'
@@ -17,13 +32,19 @@ import {
   followupsAlert,
   setCrmDealOwner,
   setCrmDealRemarks,
+  type DealHistoryFilter,
 } from '@/lib/crm'
+import { hasAccess } from '@/lib/access'
+import { useSession } from '@/lib/auth'
+import { dealFollowupsQuery } from '@/calendar/api'
 import type { CrmDeal, CrmStage } from '../types'
 import { DealActiveFollowup, DealFollowupCreator } from './DealFollowupCreator'
 import { DealHistory } from './DealHistory'
+import { DealPaymentRecorder } from './DealPayments'
 import type { TransferAction } from './DealTransferDrawer'
 
 type Tab = 'details' | 'history'
+const TABS: Tab[] = ['details', 'history']
 
 interface DealDetailsDrawerProps {
   /** The deal to show (the card's copy, refreshed on open); `null` closes the drawer. */
@@ -32,9 +53,13 @@ interface DealDetailsDrawerProps {
   stages: CrmStage[]
   /** Owner and managers can pick the deal's owner here; others just see it. */
   canManage?: boolean
-  /** With the Delete deals permission: a Delete button in the Details footer. */
+  /** With the Delete deals permission: a Delete button in the footer, beside Close. */
   canDelete?: boolean
-  /** With the move/add permission: a Transfer button in the Details footer. The page closes this drawer and opens the move/add drawer. */
+  /** More › Record payment (Payments › Record payments). */
+  canRecordPayments?: boolean
+  /** Void under a recorded payment in History (Payments › Void payments). */
+  canVoidPayments?: boolean
+  /** With the move/add permission: More › Move to / Add to pipeline. The page closes this drawer and opens the move/add drawer. */
   onTransfer?: (action: TransferAction) => void
   onClose: () => void
 }
@@ -44,7 +69,11 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: '
 /**
  * A deal in a right-side sheet (same shape as the client drawer): where it sits
  * in the pipeline, when it was added, its remarks and the client's fields.
- * History lists everything that happened to it (backend docs/crm-module.md Part 5).
+ * History lists everything that happened to it, payments included, and can be
+ * filtered to payments or updates (backend docs/pipeline-module.md Part 5).
+ * The More menu at the top holds the deal's actions: move, add, record a
+ * payment, schedule a follow-up, add an update (remarks). Close and Delete
+ * sit in the footer.
  */
 export function DealDetailsDrawer({
   deal,
@@ -52,6 +81,8 @@ export function DealDetailsDrawer({
   stages,
   canManage = false,
   canDelete = false,
+  canRecordPayments = false,
+  canVoidPayments = false,
   onTransfer,
   onClose,
 }: DealDetailsDrawerProps) {
@@ -61,6 +92,16 @@ export function DealDetailsDrawer({
   const titleId = useId()
   const tabsId = useId()
   const [tab, setTab] = useState<Tab>('details')
+  /** More › Record payment swaps the tabs for the payment view until it's done. */
+  const [paying, setPaying] = useState(false)
+  const [historyFilter, setHistoryFilter] = useState<DealHistoryFilter>('all')
+  /** Bumped by More › Schedule follow-up and Add update: the Details forms open on a change. */
+  const [followupSignal, setFollowupSignal] = useState(0)
+  const [remarksSignal, setRemarksSignal] = useState(0)
+  const session = useSession()
+  const canFollowup =
+    hasAccess(session, 'calendar') && hasAccess(session, 'calendar.followup') && hasAccess(session, 'crm')
+  const followups = useQuery({ ...dealFollowupsQuery(deal?.id ?? ''), enabled: !!deal && canFollowup })
 
   const fresh = useQuery({ ...crmDealQuery(deal?.id ?? ''), placeholderData: deal ?? undefined })
   const gone = fresh.error instanceof ApiError && fresh.error.status === 404
@@ -72,28 +113,36 @@ export function DealDetailsDrawer({
     if (!dialog) return
     if (open && !dialog.open) {
       setTab('details')
+      setPaying(false)
+      setHistoryFilter('all')
       dialog.showModal()
       dialog.focus()
     } else if (!open && dialog.open) dialog.close()
   }, [open])
 
   const stageName = stages.find((stage) => stage.id === shown?.stageId)?.name
-  // An opportunity's subject is a company (backend docs/crm-module.md Part 7).
+  // An opportunity's subject is a company (backend docs/pipeline-module.md Part 7).
   const isCompany = shown?.kind === 'company'
   const noun = dealNoun(shown?.kind)
   const entries = shown ? Object.entries(shown.customDetails ?? {}) : []
 
   const detailsTabId = `${tabsId}-details-tab`
   const historyTabId = `${tabsId}-history-tab`
+  const tabId: Record<Tab, string> = { details: detailsTabId, history: historyTabId }
   const panelId = `${tabsId}-panel`
 
   function onTabKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
+    const at = TABS.indexOf(tab)
     const next: Tab =
-      event.key === 'Home' ? 'details' : event.key === 'End' ? 'history' : tab === 'details' ? 'history' : 'details'
+      event.key === 'Home'
+        ? TABS[0]
+        : event.key === 'End'
+          ? TABS[TABS.length - 1]
+          : TABS[(at + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]
     setTab(next)
-    document.getElementById(next === 'details' ? detailsTabId : historyTabId)?.focus()
+    document.getElementById(tabId[next])?.focus()
   }
 
   return (
@@ -118,46 +167,109 @@ export function DealDetailsDrawer({
             <h2 id={titleId} className="sr-only">
               {shown.name}
             </h2>
-            <div
-              role="tablist"
-              aria-label={`${noun} sections`}
-              onKeyDown={onTabKeyDown}
-              className="flex w-fit gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
-            >
-              <TabButton
-                id={detailsTabId}
-                controls={panelId}
-                selected={tab === 'details'}
-                onSelect={() => setTab('details')}
+            {paying ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPaying(false)}
+                  aria-label={`Back to the ${noun.toLowerCase()}`}
+                  className="grid size-9 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
+                >
+                  <ArrowLeft size={18} strokeWidth={1.9} aria-hidden />
+                </button>
+                <p className="min-w-0 truncate text-title font-semibold tracking-title">Record payment</p>
+              </>
+            ) : (
+              <div
+                role="tablist"
+                aria-label={`${noun} sections`}
+                onKeyDown={onTabKeyDown}
+                className="flex w-fit gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
               >
-                Details
-              </TabButton>
-              <TabButton
-                id={historyTabId}
-                controls={panelId}
-                selected={tab === 'history'}
-                onSelect={() => setTab('history')}
-              >
-                History
-              </TabButton>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="ml-auto grid size-9 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
-            >
-              <X size={18} strokeWidth={1.9} />
-            </button>
+                <TabButton
+                  id={detailsTabId}
+                  controls={panelId}
+                  selected={tab === 'details'}
+                  onSelect={() => setTab('details')}
+                >
+                  Details
+                </TabButton>
+                <TabButton
+                  id={historyTabId}
+                  controls={panelId}
+                  selected={tab === 'history'}
+                  onSelect={() => setTab('history')}
+                >
+                  History
+                </TabButton>
+              </div>
+            )}
+            {!paying && (
+              <div className="ml-auto flex items-center gap-1.5">
+                {tab === 'history' && <HistoryFilterButton value={historyFilter} onChange={setHistoryFilter} />}
+                <MoreMenu
+                  items={[
+                    ...(onTransfer
+                      ? [
+                          { key: 'move', label: 'Move to pipeline', icon: ArrowLeftRight, onSelect: () => onTransfer('move') },
+                          { key: 'copy', label: 'Add to pipeline', icon: CopyPlus, onSelect: () => onTransfer('copy') },
+                        ]
+                      : []),
+                    ...(canRecordPayments
+                      ? [{ key: 'pay', label: 'Record payment', icon: IndianRupee, onSelect: () => setPaying(true) }]
+                      : []),
+                    ...(canFollowup
+                      ? [
+                          {
+                            key: 'followup',
+                            label: 'Schedule follow-up',
+                            icon: PhoneCall,
+                            disabled: !followups.isSuccess || followups.data.length > 0,
+                            hint:
+                              followups.isSuccess && followups.data.length > 0
+                                ? `This ${noun.toLowerCase()} already has a follow-up`
+                                : undefined,
+                            onSelect: () => {
+                              setTab('details')
+                              setFollowupSignal((n) => n + 1)
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      key: 'update',
+                      label: 'Add update',
+                      icon: MessageSquarePlus,
+                      onSelect: () => {
+                        setTab('details')
+                        setRemarksSignal((n) => n + 1)
+                      },
+                    },
+                  ].map((item) => (gone ? { ...item, disabled: true, hint: undefined } : item))}
+                />
+              </div>
+            )}
           </div>
 
           <div
             id={panelId}
-            role="tabpanel"
-            aria-labelledby={tab === 'details' ? detailsTabId : historyTabId}
+            role={paying ? undefined : 'tabpanel'}
+            aria-labelledby={paying ? undefined : tabId[tab]}
             className="flex-1 overflow-y-auto bg-canvas px-4 py-4"
           >
-            {tab === 'details' ? (
+            {paying ? (
+              <DealPaymentRecorder
+                dealId={shown.id}
+                canRecord={canRecordPayments && !gone}
+                onCancel={() => setPaying(false)}
+                onRecorded={() => {
+                  // Show it where payments live now: History, filtered to payments.
+                  setPaying(false)
+                  setHistoryFilter('payments')
+                  setTab('history')
+                }}
+              />
+            ) : tab === 'details' ? (
               <>
                 {gone && (
                   <p role="alert" className="mb-4 rounded-lg bg-danger-soft px-3 py-2.5 text-label text-danger">
@@ -231,8 +343,11 @@ export function DealDetailsDrawer({
                     key={fresh.data.id}
                     dealId={fresh.data.id}
                     saved={fresh.data.remarks ?? null}
+                    editSignal={remarksSignal}
                     // Create follow-up is the remarks card's footer: what was said, then what's next.
-                    footer={<DealFollowupCreator deal={fresh.data} pipelineName={pipelineName} />}
+                    footer={
+                      <DealFollowupCreator deal={fresh.data} pipelineName={pipelineName} startSignal={followupSignal} />
+                    }
                   />
                 )}
                 <Panel title="Custom details" className="mt-4">
@@ -250,21 +365,21 @@ export function DealDetailsDrawer({
                 </Panel>
               </>
             ) : (
-              <DealHistory dealId={shown.id} />
+              <DealHistory dealId={shown.id} filter={historyFilter} canVoidPayments={canVoidPayments} />
             )}
           </div>
 
-          {tab === 'details' && (canDelete || onTransfer) && !gone && (
-            <div className="flex items-center justify-end gap-2 border-t border-line bg-canvas/60 px-4 py-3">
-              {onTransfer && <TransferButton onPick={onTransfer} />}
-              {canDelete && (
-                <Button size="sm" variant="secondary" className="text-danger" onClick={() => setConfirmingDelete(true)}>
-                  <Trash2 size={15} strokeWidth={2} aria-hidden />
-                  Delete {noun.toLowerCase()}
-                </Button>
-              )}
-            </div>
-          )}
+          <div className="flex items-center justify-end gap-2 border-t border-line bg-canvas/60 px-4 py-3">
+            <Button size="sm" variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            {canDelete && !gone && (
+              <Button size="sm" variant="secondary" className="text-danger" onClick={() => setConfirmingDelete(true)}>
+                <Trash2 size={15} strokeWidth={2} aria-hidden />
+                Delete {noun.toLowerCase()}
+              </Button>
+            )}
+          </div>
           <AlertDialog
             open={confirmingDelete}
             onOpenChange={setConfirmingDelete}
@@ -272,7 +387,7 @@ export function DealDetailsDrawer({
             icon={null}
             width="compact"
             title={`Delete ${shown.name}?`}
-            description={`The ${noun.toLowerCase()} will be removed from ${pipelineName}, with its history. The ${isCompany ? 'company stays in Companies' : 'client stays in your directory'}. This can’t be undone.`}
+            description={`The ${noun.toLowerCase()} will be removed from ${pipelineName}, with its history. The ${isCompany ? 'company stays in Companies' : 'client stays in your directory'}, and its payments stay in the ledger. This can’t be undone.`}
             confirmLabel="Delete"
             pendingLabel="Deleting…"
             onConfirm={async () => {
@@ -294,7 +409,18 @@ export function DealDetailsDrawer({
  * The deal's remarks as text, with a pen to edit them. Anyone who can see the
  * deal may change them; the replaced text goes into History.
  */
-function DealRemarks({ dealId, saved, footer }: { dealId: string; saved: string | null; footer?: ReactNode }) {
+function DealRemarks({
+  dealId,
+  saved,
+  footer,
+  editSignal = 0,
+}: {
+  dealId: string
+  saved: string | null
+  footer?: ReactNode
+  /** Bumped by the drawer's More › Add update: opens the editor. */
+  editSignal?: number
+}) {
   const queryClient = useQueryClient()
   const headingId = useId()
   const [editing, setEditing] = useState(false)
@@ -307,6 +433,13 @@ function DealRemarks({ dealId, saved, footer }: { dealId: string; saved: string 
     setText(saved ?? '')
     setError(null)
     setEditing(true)
+  }
+
+  // More › Add update (in render, so the editor opens with this pass).
+  const [seenSignal, setSeenSignal] = useState(editSignal)
+  if (editSignal !== seenSignal) {
+    setSeenSignal(editSignal)
+    startEditing()
   }
 
   async function save() {
@@ -386,11 +519,10 @@ function DealRemarks({ dealId, saved, footer }: { dealId: string; saved: string 
   )
 }
 
-/** Transfer in the footer: opens upward with Move to pipeline and Add to pipeline. */
-function TransferButton({ onPick }: { onPick: (action: TransferAction) => void }) {
+/** Closes a drop-down on an outside click or Escape (Escape closes only the menu, not the drawer). */
+function useDropdown() {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: MouseEvent) => {
@@ -398,7 +530,6 @@ function TransferButton({ onPick }: { onPick: (action: TransferAction) => void }
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      // Close the menu only, not the drawer.
       event.preventDefault()
       event.stopPropagation()
       setOpen(false)
@@ -410,12 +541,73 @@ function TransferButton({ onPick }: { onPick: (action: TransferAction) => void }
       document.removeEventListener('keydown', onKey, true)
     }
   }, [open])
+  return { open, setOpen, ref }
+}
 
-  const options: { action: TransferAction; label: string; hint: string; icon: typeof CopyPlus }[] = [
-    { action: 'move', label: 'Move to pipeline', hint: 'Same deal, keeps its history', icon: ArrowLeftRight },
-    { action: 'copy', label: 'Add to pipeline', hint: 'A new deal with its own history', icon: CopyPlus },
-  ]
+interface MoreItem {
+  key: string
+  label: string
+  icon: LucideIcon
+  onSelect: () => void
+  disabled?: boolean
+  /** Why it's disabled, shown under the label. */
+  hint?: string
+}
 
+/** More +, top right: the deal's actions in one drop-down. */
+function MoreMenu({ items }: { items: MoreItem[] }) {
+  const { open, setOpen, ref } = useDropdown()
+  return (
+    <div ref={ref} className="relative">
+      <Button size="sm" variant="secondary" onClick={() => setOpen((next) => !next)} aria-haspopup="menu" aria-expanded={open}>
+        More
+        <Plus size={15} strokeWidth={2.2} aria-hidden className={`transition-transform duration-press ${open ? 'rotate-45' : ''}`} />
+      </Button>
+      {open && (
+        <ul role="menu" aria-label="Actions" className="absolute top-full right-0 z-30 mt-1.5 w-60 rounded-lg bg-surface py-1 shadow-dialog">
+          {items.map(({ key, label, icon: Icon, onSelect, disabled, hint }) => (
+            <li key={key} role="presentation">
+              <button
+                type="button"
+                role="menuitem"
+                disabled={disabled}
+                onClick={() => {
+                  setOpen(false)
+                  onSelect()
+                }}
+                className="flex w-full cursor-pointer items-start gap-2.5 px-3 py-2 text-left hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
+              >
+                <Icon size={15} strokeWidth={2} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
+                <span className="min-w-0">
+                  <span className="block text-body text-ink">{label}</span>
+                  {hint && <span className="block text-caption text-ink-3">{hint}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+const HISTORY_FILTERS: { value: DealHistoryFilter; label: string }[] = [
+  { value: 'all', label: 'All activity' },
+  { value: 'payments', label: 'Payments' },
+  { value: 'updates', label: 'Updates' },
+]
+
+/** The History tab's filter, left of More: everything, payments only, or updates (remarks) only. */
+function HistoryFilterButton({
+  value,
+  onChange,
+}: {
+  value: DealHistoryFilter
+  onChange: (value: DealHistoryFilter) => void
+}) {
+  const { open, setOpen, ref } = useDropdown()
+  const active = value !== 'all'
+  const label = HISTORY_FILTERS.find((option) => option.value === value)?.label
   return (
     <div ref={ref} className="relative">
       <Button
@@ -424,38 +616,29 @@ function TransferButton({ onPick }: { onPick: (action: TransferAction) => void }
         onClick={() => setOpen((next) => !next)}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`Filter history: ${label}`}
+        title={`Filter: ${label}`}
+        className="relative w-8 px-0!"
       >
-        <ArrowLeftRight size={15} strokeWidth={2} aria-hidden />
-        Transfer
-        <ChevronDown
-          size={14}
-          strokeWidth={2}
-          aria-hidden
-          className={`text-ink-3 transition-transform duration-press ${open ? '' : 'rotate-180'}`}
-        />
+        <Filter size={15} strokeWidth={2} aria-hidden />
+        {active && <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-secondary" />}
       </Button>
       {open && (
-        <ul
-          role="menu"
-          aria-label="Transfer"
-          className="absolute right-0 bottom-full z-30 mb-1.5 w-64 rounded-lg bg-surface py-1 shadow-dialog"
-        >
-          {options.map(({ action, label, hint, icon: Icon }) => (
-            <li key={action} role="presentation">
+        <ul role="menu" aria-label="Filter history" className="absolute top-full right-0 z-30 mt-1.5 w-44 rounded-lg bg-surface py-1 shadow-dialog">
+          {HISTORY_FILTERS.map((option) => (
+            <li key={option.value} role="presentation">
               <button
                 type="button"
-                role="menuitem"
+                role="menuitemradio"
+                aria-checked={option.value === value}
                 onClick={() => {
                   setOpen(false)
-                  onPick(action)
+                  onChange(option.value)
                 }}
-                className="flex w-full cursor-pointer items-start gap-2.5 px-3 py-2 text-left hover:bg-surface-hover"
+                className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-body text-ink hover:bg-surface-hover"
               >
-                <Icon size={15} strokeWidth={2} aria-hidden className="mt-0.5 shrink-0 text-ink-3" />
-                <span className="min-w-0">
-                  <span className="block text-body text-ink">{label}</span>
-                  <span className="block text-caption text-ink-3">{hint}</span>
-                </span>
+                <span className="min-w-0 flex-1">{option.label}</span>
+                {option.value === value && <Check size={15} strokeWidth={2.4} aria-hidden className="text-secondary-text" />}
               </button>
             </li>
           ))}

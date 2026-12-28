@@ -11,7 +11,7 @@ const TITLES: Record<string, string> = {
   '/crm': 'Pipeline',
   '/calendar': 'Calendar',
   '/reports': 'Reports',
-  '/payments-budget': 'Payments & Budget',
+  '/payments': 'Payments',
   '/project-management': 'Project Management',
   '/invoices': 'Invoices',
   '/media': 'Media',

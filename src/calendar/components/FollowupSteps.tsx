@@ -17,7 +17,7 @@ import {
 import { ZonedDateTime } from './TaskSteps'
 
 /*
- * A follow-up's Status dropdown (docs/crm-module.md Part 6 §2), like the task's:
+ * A follow-up's Status dropdown (docs/pipeline-module.md Part 6 §2), like the task's:
  * only the steps the server lists for this viewer, each with its one input.
  */
 

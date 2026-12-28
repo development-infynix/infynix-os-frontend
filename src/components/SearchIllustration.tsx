@@ -3,8 +3,33 @@
  * rounded tile, a person or a building in front) with a magnifier over its
  * corner. `missing` greys it and puts an ✕ in the magnifier: nothing matched.
  */
-export function SearchIllustration({ subject, missing = false }: { subject: 'client' | 'company'; missing?: boolean }) {
+export function SearchIllustration({
+  subject,
+  missing = false,
+}: {
+  subject: 'client' | 'company' | 'payment'
+  missing?: boolean
+}) {
+  if (subject === 'payment') return <PaymentSearchIllustration missing={missing} />
   return subject === 'company' ? <CompanySearchIllustration missing={missing} /> : <ClientSearchIllustration missing={missing} />
+}
+
+/** A payment badge: the same backdrop and tile, with a rupee sign in the foreground colour. */
+function PaymentSearchIllustration({ missing }: { missing: boolean }) {
+  return (
+    <svg viewBox="0 0 120 96" aria-hidden className="mx-auto block h-auto w-full max-w-[110px]" fill="none">
+      <circle cx="50" cy="46" r="40" fill={missing ? 'var(--surface-hover)' : 'var(--secondary-soft)'} />
+      <rect x="27" y="23" width="46" height="46" rx="13" fill={missing ? 'var(--ink-3)' : 'var(--secondary)'} />
+      <path
+        d="M40 34h20M40 41h20M44 34c7 0 10 3 10 7s-3 7-10 7h-3l13 12"
+        stroke="var(--on-secondary)"
+        strokeWidth="3.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Magnifier missing={missing} />
+    </svg>
+  )
 }
 
 /** A client badge: the company badge's backdrop and tile, with a person in the foreground colour. */

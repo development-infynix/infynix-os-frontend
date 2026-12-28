@@ -26,7 +26,7 @@ interface AddDealDialogProps {
   /** The current pipeline's first stage; the server would default to it anyway. */
   stageId?: string
   stageName: string
-  /** A Companies pipeline adds a company as an opportunity (backend docs/crm-module.md Part 7). */
+  /** A Companies pipeline adds a company as an opportunity (backend docs/pipeline-module.md Part 7). */
   kind?: PipelineKind
   onAdded: (deal: CreatedCrmDeal) => void
 }
