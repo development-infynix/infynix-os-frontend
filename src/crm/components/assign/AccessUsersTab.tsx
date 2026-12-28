@@ -101,7 +101,7 @@ export function AccessUsersTab({
       </p>
       {people.length === 0 ? (
         <p className="py-6 text-center text-label text-ink-3">
-          Nobody else has CRM access yet. Give it in System › Users first.
+          Nobody else has Pipeline access yet. Give it in System › Users first.
         </p>
       ) : (
         <ul className="flex flex-col gap-2" aria-label="People">

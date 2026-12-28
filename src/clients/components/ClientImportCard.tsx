@@ -8,16 +8,7 @@ import { FormError } from '@/components/FormField'
 import { ApiError } from '@/lib/api'
 import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
-import {
-  CLIENTS_KEY,
-  CLIENT_IMPORTS_KEY,
-  clientImportIdsQuery,
-  deleteClientImport,
-  deleteImportClientChunk,
-  IMPORT_DELETE_CHUNK,
-  renameClientImport,
-  type ClientImport,
-} from '@/lib/clients'
+import { CLIENT_IMPORTS, IMPORT_DELETE_CHUNK, type ImportRecord, type ImportSubject } from '@/lib/imports'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 /** "16 Nov 2026" in the viewer's locale. */
@@ -31,12 +22,16 @@ export function ClientImportCard({
   item,
   onViewRows,
   onMoveToCrm,
+  subject = CLIENT_IMPORTS,
 }: {
-  item: ClientImport
-  onViewRows: (item: ClientImport) => void
-  /** Opens Add to a pipeline with this import's clients; absent without CRM access. */
-  onMoveToCrm?: (item: ClientImport, clientIds: string[]) => void
+  item: ImportRecord
+  onViewRows: (item: ImportRecord) => void
+  /** Opens Add to a pipeline with this import's records; absent without Pipeline access. */
+  onMoveToCrm?: (item: ImportRecord, ids: string[]) => void
+  /** Clients (default) or companies. */
+  subject?: ImportSubject
 }) {
+  const { many } = subject
   const queryClient = useQueryClient()
   /** Loading the import's client ids before the pipeline modal opens. */
   const [movePending, setMovePending] = useState(false)
@@ -48,7 +43,7 @@ export function ClientImportCard({
     setMoveFailed(false)
     try {
       // Fresh every time: clients may have been deleted from the import since.
-      const ids = await queryClient.fetchQuery({ ...clientImportIdsQuery(item.id), staleTime: 0 })
+      const ids = await queryClient.fetchQuery({ ...subject.importIdsQuery(item.id), staleTime: 0 })
       setMenuOpen(false)
       onMoveToCrm(item, ids)
     } catch {
@@ -58,9 +53,9 @@ export function ClientImportCard({
     }
   }
   const session = useSession()
-  // The role's Clients actions: renaming is editing, so it follows Delete/edit.
-  const canRename = hasAccess(session, 'clients.import') && hasAccess(session, 'clients.delete')
-  const canDelete = hasAccess(session, 'clients.delete')
+  // The role's actions for this directory: renaming is editing, so it follows Delete/edit.
+  const canRename = hasAccess(session, subject.access.import) && hasAccess(session, subject.access.delete)
+  const canDelete = hasAccess(session, subject.access.delete)
   const hasMenu = canRename || canDelete || Boolean(onMoveToCrm)
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -101,8 +96,8 @@ export function ClientImportCard({
     setSaving(true)
     setNameError(null)
     try {
-      await renameClientImport(item.id, name.trim())
-      await queryClient.invalidateQueries({ queryKey: CLIENT_IMPORTS_KEY })
+      await subject.renameImport(item.id, name.trim())
+      await queryClient.invalidateQueries({ queryKey: subject.importsKey })
       setRenaming(false)
     } catch (error) {
       setNameError(failure(error, 'Couldn’t rename the import. Try again.'))
@@ -111,7 +106,7 @@ export function ClientImportCard({
     }
   }
 
-  // Big imports clear their clients in chunks first, so the progress bar can move.
+  // Big imports clear their records in chunks first, so the progress bar can move.
   const chunkedDelete = item.createdCount > IMPORT_DELETE_CHUNK
   const deletePercent = deleteProgress?.total
     ? Math.round((deleteProgress.current / deleteProgress.total) * 100)
@@ -228,14 +223,14 @@ export function ClientImportCard({
                   role="menuitem"
                   onClick={() => void moveToCrm()}
                   disabled={movePending || item.createdCount === 0}
-                  title={item.createdCount === 0 ? 'This import has no clients left' : undefined}
+                  title={item.createdCount === 0 ? `This import has no ${many} left` : undefined}
                   aria-busy={movePending || undefined}
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-body hover:bg-surface-hover text-ink disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:bg-transparent"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block">Move to CRM</span>
+                    <span className="block">Move to pipeline</span>
                     {moveFailed && (
-                      <span className="block text-caption text-danger">Couldn’t load its clients. Try again.</span>
+                      <span className="block text-caption text-danger">Couldn’t load its {many}. Try again.</span>
                     )}
                   </span>
                   {movePending && <Loader2 size={15} className="shrink-0 animate-spin text-ink-3" aria-hidden />}
@@ -270,14 +265,14 @@ export function ClientImportCard({
         icon={null}
         width="compact"
         title={`Delete ${item.name}?`}
-        description={`This removes the import and its ${item.createdCount} clients, along with their deals in every CRM pipeline. This can’t be undone.`}
+        description={`This removes the import and its ${item.createdCount} ${many}, along with their ${subject.kind === 'company' ? 'opportunities' : 'deals'} in every pipeline. This can’t be undone.`}
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         footer={
           chunkedDelete && deleteProgress ? (
             <div className="border-t border-line bg-canvas/60 px-5 py-3.5">
               <div className="mb-2 flex items-center justify-between text-caption text-ink-3">
-                <span>Deleting clients…</span>
+                <span>Deleting {many}…</span>
                 <span className="tabular-nums">
                   {deleteProgress.current} / {deleteProgress.total}
                 </span>
@@ -304,16 +299,16 @@ export function ClientImportCard({
               let total = item.createdCount
               setDeleteProgress({ current: 0, total })
               while (true) {
-                const batch = await deleteImportClientChunk(item.id)
+                const batch = await subject.deleteImportChunk(item.id)
                 total = batch.deleted + batch.remaining
                 setDeleteProgress({ current: total - batch.remaining, total })
                 if (batch.remaining === 0) break
               }
             }
-            await deleteClientImport(item.id)
+            await subject.deleteImport(item.id)
             await Promise.all([
-              queryClient.invalidateQueries({ queryKey: CLIENT_IMPORTS_KEY }),
-              queryClient.invalidateQueries({ queryKey: CLIENTS_KEY }),
+              queryClient.invalidateQueries({ queryKey: subject.importsKey }),
+              queryClient.invalidateQueries({ queryKey: subject.recordsKey }),
             ])
             setConfirmDelete(false)
           } finally {

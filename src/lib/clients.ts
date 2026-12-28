@@ -135,10 +135,10 @@ export const IMPORT_CHUNK_BYTES = 512 * 1024
  * new chunk starts once the next row would take it past IMPORT_CHUNK_BYTES. A
  * narrow 500-row file goes in one request; a wide one in a few. Order is kept.
  */
-export function chunkImportRows(rows: ClientInput[]): ClientInput[][] {
+export function chunkImportRows<Row>(rows: Row[]): Row[][] {
   const encoder = new TextEncoder()
-  const chunks: ClientInput[][] = []
-  let current: ClientInput[] = []
+  const chunks: Row[][] = []
+  let current: Row[] = []
   let bytes = 0
   for (const row of rows) {
     const size = encoder.encode(JSON.stringify(row)).length + 1 // + the comma between rows

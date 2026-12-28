@@ -18,7 +18,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, GripVertical, Handshake, Layers, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
+import { Building2, Check, ChevronDown, GripVertical, Handshake, Layers, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
 import { forwardRef, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/Button'
 import { FormError, FormField } from '@/components/FormField'
@@ -304,8 +304,8 @@ export function AddPipelineDrawer({ open, onOpenChange, onCreated }: AddPipeline
     if (!eligibleQuery.isSuccess) {
       setError(
         eligibleQuery.isError
-          ? 'Couldn’t load the people with CRM access. Try again before creating the pipeline.'
-          : 'Still loading the people with CRM access. Try again in a moment.',
+          ? 'Couldn’t load the people with Pipeline access. Try again before creating the pipeline.'
+          : 'Still loading the people with Pipeline access. Try again in a moment.',
       )
       return
     }
@@ -314,6 +314,7 @@ export function AddPipelineDrawer({ open, onOpenChange, onCreated }: AddPipeline
     try {
       const pipeline = await createCrmPipeline({
         name: name.trim(),
+        kind: template.kind,
         stages: stages.map((stage) => stage.name.trim()),
         userIds: accessIds,
       })
@@ -461,7 +462,7 @@ export function AddPipelineDrawer({ open, onOpenChange, onCreated }: AddPipeline
                   <div className="grid gap-3">
                     {PIPELINE_TEMPLATES.map((option) => {
                       const selected = option.key === templateKey
-                      const Icon = option.key === 'sales' ? Handshake : Users
+                      const Icon = option.key === 'sales' ? Handshake : option.key === 'opportunities' ? Building2 : Users
                       return (
                         <button
                           key={option.key}
@@ -484,6 +485,9 @@ export function AddPipelineDrawer({ open, onOpenChange, onCreated }: AddPipeline
                             )}
                           </span>
                           <span className="mt-2 block text-label text-ink-2">{option.description}</span>
+                          {option.kind === 'company' && (
+                            <span className="mt-1 block text-caption text-ink-3">Holds companies, not clients.</span>
+                          )}
                           <span className="mt-3 flex flex-wrap gap-1.5">
                             {option.stages.slice(0, 4).map((stage) => (
                               <span key={stage} className="rounded-md bg-surface-hover px-1.5 py-0.5 text-caption text-ink-2">

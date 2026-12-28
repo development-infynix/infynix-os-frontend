@@ -71,6 +71,7 @@ function assignedClause(owner: CrmDealPerson | null | undefined, rule: Assignmen
 function originClause(origin: CrmDealLog['details']['origin'], importName: string | null | undefined) {
   if (origin === 'form') return 'by hand '
   if (origin === 'clients') return 'from Clients '
+  if (origin === 'companies') return 'from Companies '
   if (origin === 'import') return importName ? <>from the import {<Strong>“{importName}”</Strong>} </> : 'from an import '
   return null
 }
@@ -386,15 +387,16 @@ function describe(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?:
           </div>
         ) : undefined,
       }
-    case 'client_edited': {
+    case 'client_edited':
+    case 'company_edited': {
       const c = d.changes ?? {}
-      const rows = (['name', 'email', 'phone'] as const).flatMap((key) => {
+      const rows = (['name', 'website', 'email', 'phone'] as const).flatMap((key) => {
         const change = c[key]
         return change ? [{ key, ...change }] : []
       })
       return {
         icon: PencilLine,
-        text: <>{who(log)} edited the client’s details</>,
+        text: <>{who(log)} edited the {log.action === 'company_edited' ? 'company' : 'client'}’s details</>,
         extra: (
           <ul className="mt-1.5 flex flex-col gap-0.5 rounded-lg bg-canvas px-3 py-2 text-label text-ink-2">
             {rows.map((row) => (

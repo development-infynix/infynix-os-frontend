@@ -1,23 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
-import { clientImportsQuery, type ClientImport } from '@/lib/clients'
+import { CLIENT_IMPORTS, type ImportRecord, type ImportSubject } from '@/lib/imports'
 import { ClientImportCard } from './ClientImportCard'
 import { ImportsEmpty } from './ImportsEmpty'
 
-/** The Imports tab: one card per import, opening its clients in the Clients tab. */
+/** The Imports tab: one card per import, opening its records in the first tab. */
 export function ClientImportsPanel({
   onViewRows,
   onImport,
   onMoveToCrm,
+  subject = CLIENT_IMPORTS,
 }: {
-  onViewRows: (item: ClientImport) => void
-  /** Move an import's clients to a pipeline; absent without CRM access. */
-  onMoveToCrm?: (item: ClientImport, clientIds: string[]) => void
+  onViewRows: (item: ImportRecord) => void
+  /** Move an import's records to a pipeline; absent without Pipeline access. */
+  onMoveToCrm?: (item: ImportRecord, ids: string[]) => void
+  /** Clients (default) or companies. */
+  subject?: ImportSubject
   /** Opens the spreadsheet import, from the empty state's drawing. */
   onImport?: () => void
 }) {
-  const { data, isPending, isError, refetch } = useQuery(clientImportsQuery())
+  const { data, isPending, isError, refetch } = useQuery(subject.importsQuery())
 
   return (
     <div className="flex flex-1 flex-col">
@@ -35,11 +38,25 @@ export function ClientImportsPanel({
           </div>
         </div>
       ) : !data.length ? (
-        <ImportsEmpty onImport={onImport} />
+        <ImportsEmpty
+          onImport={onImport}
+          label={`Import ${subject.many} from a spreadsheet`}
+          description={
+            subject.kind === 'company'
+              ? 'Import a spreadsheet of companies and every batch lands here, with a record of the rows it added and skipped.'
+              : undefined
+          }
+        />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {data.map((item) => (
-            <ClientImportCard key={item.id} item={item} onViewRows={onViewRows} onMoveToCrm={onMoveToCrm} />
+            <ClientImportCard
+              key={item.id}
+              item={item}
+              subject={subject}
+              onViewRows={onViewRows}
+              onMoveToCrm={onMoveToCrm}
+            />
           ))}
         </ul>
       )}

@@ -5,9 +5,13 @@ export interface CrmStage {
   position: number
 }
 
+/** Who a pipeline's deals are for: clients (Deals) or companies (Opportunities). */
+export type PipelineKind = 'client' | 'company'
+
 export interface CrmPipeline {
   id: string
   name: string
+  kind: PipelineKind
   position: number
   stages: CrmStage[]
 }
@@ -22,13 +26,21 @@ export interface CrmDealFollowupBadge {
 
 export interface CrmDeal {
   id: string
-  clientId: string
+  /** `company` for an opportunity in a Companies pipeline. */
+  kind: PipelineKind
+  /** Set on client deals. */
+  clientId: string | null
+  /** Set on opportunities. */
+  companyId: string | null
   pipelineId: string
   stageId: string
   position: number
+  /** The client's name, or the company's for an opportunity (same for email, phone, details). */
   name: string
   phone: string | null
   email: string | null
+  /** The company's website; null for client deals. */
+  website: string | null
   customDetails: Record<string, unknown>
   /** ISO timestamp. */
   addedAt: string
@@ -70,6 +82,7 @@ export interface CrmDealLog {
     | 'owner_changed'
     | 'remarks_updated'
     | 'client_edited'
+    | 'company_edited'
     | 'followup_scheduled'
     | 'followup_rescheduled'
     | 'followup_edited'
@@ -99,7 +112,7 @@ export interface CrmDealLog {
     rule?: AssignmentRule | null
     source?: AssignmentRule | 'access_removed' | null
     /** On `created`: where the deal came from, and the import's name for imports. */
-    origin?: 'form' | 'clients' | 'import' | null
+    origin?: 'form' | 'clients' | 'companies' | 'import' | null
     importName?: string | null
     previous?: string | null
     cleared?: boolean
@@ -107,6 +120,7 @@ export interface CrmDealLog {
       name?: { from: string | null; to: string | null }
       email?: { from: string | null; to: string | null }
       phone?: { from: string | null; to: string | null }
+      website?: { from: string | null; to: string | null }
       details?: boolean
     }
     /* ---- Follow-up entries (docs/crm-module.md Part 6 F10) ---- */

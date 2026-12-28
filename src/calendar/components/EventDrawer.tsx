@@ -578,7 +578,9 @@ export function FollowupDetails({
       <Detail label="Status">
         <StatusTag status={status} />
       </Detail>
-      <Detail label="Client">{event.clientName ?? <Muted>Deleted client</Muted>}</Detail>
+      <Detail label={event.pipelineKind === 'company' ? 'Company' : 'Client'}>
+        {event.clientName ?? <Muted>Deleted</Muted>}
+      </Detail>
       <Detail label="Pipeline">{event.pipelineName ?? <Muted>None</Muted>}</Detail>
       <Detail label="Follow up on">
         <span className={`tabular-nums ${status === 'failed' ? 'font-medium text-danger/75' : ''}`}>

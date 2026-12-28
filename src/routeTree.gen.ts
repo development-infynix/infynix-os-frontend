@@ -17,6 +17,7 @@ import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedAdminRouteImport } from './routes/_authed/admin'
 import { Route as AuthedCalendarRouteImport } from './routes/_authed/calendar'
 import { Route as AuthedClientsRouteImport } from './routes/_authed/clients'
+import { Route as AuthedCompaniesRouteImport } from './routes/_authed/companies'
 import { Route as AuthedCrmRouteImport } from './routes/_authed/crm'
 import { Route as AuthedInvoicesRouteImport } from './routes/_authed/invoices'
 import { Route as AuthedMediaRouteImport } from './routes/_authed/media'
@@ -63,6 +64,11 @@ const AuthedCalendarRoute = AuthedCalendarRouteImport.update({
 const AuthedClientsRoute = AuthedClientsRouteImport.update({
   id: '/clients',
   path: '/clients',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedCompaniesRoute = AuthedCompaniesRouteImport.update({
+  id: '/companies',
+  path: '/companies',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedCrmRoute = AuthedCrmRouteImport.update({
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthedAdminRouteWithChildren
   '/calendar': typeof AuthedCalendarRoute
   '/clients': typeof AuthedClientsRoute
+  '/companies': typeof AuthedCompaniesRoute
   '/crm': typeof AuthedCrmRoute
   '/invoices': typeof AuthedInvoicesRoute
   '/media': typeof AuthedMediaRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/calendar': typeof AuthedCalendarRoute
   '/clients': typeof AuthedClientsRoute
+  '/companies': typeof AuthedCompaniesRoute
   '/crm': typeof AuthedCrmRoute
   '/invoices': typeof AuthedInvoicesRoute
   '/media': typeof AuthedMediaRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/_authed/admin': typeof AuthedAdminRouteWithChildren
   '/_authed/calendar': typeof AuthedCalendarRoute
   '/_authed/clients': typeof AuthedClientsRoute
+  '/_authed/companies': typeof AuthedCompaniesRoute
   '/_authed/crm': typeof AuthedCrmRoute
   '/_authed/invoices': typeof AuthedInvoicesRoute
   '/_authed/media': typeof AuthedMediaRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/calendar'
     | '/clients'
+    | '/companies'
     | '/crm'
     | '/invoices'
     | '/media'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/calendar'
     | '/clients'
+    | '/companies'
     | '/crm'
     | '/invoices'
     | '/media'
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/_authed/admin'
     | '/_authed/calendar'
     | '/_authed/clients'
+    | '/_authed/companies'
     | '/_authed/crm'
     | '/_authed/invoices'
     | '/_authed/media'
@@ -275,6 +287,13 @@ declare module '@tanstack/react-router' {
       path: '/clients'
       fullPath: '/clients'
       preLoaderRoute: typeof AuthedClientsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/companies': {
+      id: '/_authed/companies'
+      path: '/companies'
+      fullPath: '/companies'
+      preLoaderRoute: typeof AuthedCompaniesRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/crm': {
@@ -354,6 +373,7 @@ interface AuthedRouteChildren {
   AuthedAdminRoute: typeof AuthedAdminRouteWithChildren
   AuthedCalendarRoute: typeof AuthedCalendarRoute
   AuthedClientsRoute: typeof AuthedClientsRoute
+  AuthedCompaniesRoute: typeof AuthedCompaniesRoute
   AuthedCrmRoute: typeof AuthedCrmRoute
   AuthedInvoicesRoute: typeof AuthedInvoicesRoute
   AuthedMediaRoute: typeof AuthedMediaRoute
@@ -367,6 +387,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAdminRoute: AuthedAdminRouteWithChildren,
   AuthedCalendarRoute: AuthedCalendarRoute,
   AuthedClientsRoute: AuthedClientsRoute,
+  AuthedCompaniesRoute: AuthedCompaniesRoute,
   AuthedCrmRoute: AuthedCrmRoute,
   AuthedInvoicesRoute: AuthedInvoicesRoute,
   AuthedMediaRoute: AuthedMediaRoute,

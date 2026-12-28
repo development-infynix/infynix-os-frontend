@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/Button'
 import { ImportsList, Tick } from './ImportsList'
 import { Loader } from '@/components/Loader'
-import { clientsPageQuery } from '@/lib/clients'
+import { CLIENT_IMPORTS, type ImportSubject } from '@/lib/imports'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
 
 interface ClientSelectionMenuProps {
@@ -12,8 +12,10 @@ interface ClientSelectionMenuProps {
   onChange: (next: Set<string>) => void
   /** Ids of the clients on the page being shown. */
   pageIds: string[]
-  /** Show "Select imports" (the role has Clients › Imports). */
+  /** Show "Select imports" (the role has Imports for this directory). */
   withImports?: boolean
+  /** Clients (default) or companies. */
+  subject?: ImportSubject
 }
 
 const number = new Intl.NumberFormat()
@@ -24,7 +26,13 @@ const SEARCH_RESULTS = 6
  * Search to add a client, take the whole page, or take whole imports (every
  * client from an import, across pages), or clear it all.
  */
-export function ClientSelectionMenu({ selected, onChange, pageIds, withImports = true }: ClientSelectionMenuProps) {
+export function ClientSelectionMenu({
+  selected,
+  onChange,
+  pageIds,
+  withImports = true,
+  subject = CLIENT_IMPORTS,
+}: ClientSelectionMenuProps) {
   const [open, setOpen] = useState(false)
   /** "Select imports" folds its list open under the row. */
   const [importsOpen, setImportsOpen] = useState(false)
@@ -109,7 +117,7 @@ export function ClientSelectionMenu({ selected, onChange, pageIds, withImports =
           aria-label="Change the selection"
           className="absolute right-0 z-30 mt-1.5 w-[min(20rem,calc(100vw-2.5rem))] overflow-hidden rounded-xl bg-surface shadow-dialog"
         >
-          <SearchToAdd q={q} onQ={setQ} selected={selected} onAdd={add} onRemove={remove} />
+          <SearchToAdd q={q} onQ={setQ} selected={selected} onAdd={add} onRemove={remove} subject={subject} />
           <div className="border-t border-line py-1">
             <MenuRow onClick={() => (pageAllSelected ? remove(pageIds) : add(pageIds))} disabled={pageIds.length === 0}>
               <span className="flex-1">
@@ -152,6 +160,7 @@ export function ClientSelectionMenu({ selected, onChange, pageIds, withImports =
                       selected={selected}
                       onAdd={add}
                       onRemove={remove}
+                      subject={subject}
                     />
                   </div>
                 </div>
@@ -169,14 +178,16 @@ export function ClientSelectionMenu({ selected, onChange, pageIds, withImports =
   )
 }
 
-/** Search the directory and tick clients into (or out of) the selection. */
+/** Search the directory and tick records into (or out of) the selection. */
 function SearchToAdd({
   q,
   onQ,
   selected,
   onAdd,
   onRemove,
+  subject,
 }: {
+  subject: ImportSubject
   q: string
   onQ: (value: string) => void
   selected: ReadonlySet<string>
@@ -185,13 +196,18 @@ function SearchToAdd({
 }) {
   const term = q.trim()
   const debounced = useDebouncedValue(term, 250)
-  const results = useQuery({ ...clientsPageQuery(1, debounced), enabled: Boolean(debounced) })
-  const items = (results.data?.items ?? []).slice(0, SEARCH_RESULTS)
+  const results = useQuery({
+    queryKey: subject.searchRecordsKey(debounced),
+    queryFn: () => subject.searchRecords(debounced),
+    enabled: Boolean(debounced),
+  })
+  const items = (results.data ?? []).slice(0, SEARCH_RESULTS)
+  const { one, many } = subject
 
   return (
     <div className="p-2.5">
       <label className="relative block">
-        <span className="sr-only">Search clients to add</span>
+        <span className="sr-only">Search {many} to add</span>
         <Search
           size={15}
           strokeWidth={2}
@@ -203,7 +219,7 @@ function SearchToAdd({
           autoFocus
           value={q}
           onChange={(event) => onQ(event.target.value)}
-          placeholder="Search clients to add…"
+          placeholder={`Search ${many} to add…`}
           className="field-input h-9 pl-8"
         />
       </label>
@@ -211,12 +227,14 @@ function SearchToAdd({
         <div className="mt-1.5" aria-live="polite">
           {results.isFetching && !items.length ? (
             <div className="grid place-items-center py-3">
-              <Loader label="Searching clients" />
+              <Loader label={`Searching ${many}`} />
             </div>
           ) : !items.length ? (
-            <p className="px-1 py-2 text-caption text-ink-3">No client matches “{term}”.</p>
+            <p className="px-1 py-2 text-caption text-ink-3">
+              No {one} matches “{term}”.
+            </p>
           ) : (
-            <ul className="flex flex-col" aria-label="Matching clients">
+            <ul className="flex flex-col" aria-label={`Matching ${many}`}>
               {items.map((client) => {
                 const checked = selected.has(client.id)
                 return (
@@ -231,9 +249,7 @@ function SearchToAdd({
                       <Tick checked={checked} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-label font-medium text-ink">{client.name}</span>
-                        <span className="block truncate text-caption text-ink-3">
-                          {client.email ?? client.phone ?? 'No contact'}
-                        </span>
+                        <span className="block truncate text-caption text-ink-3">{client.detail}</span>
                       </span>
                     </button>
                   </li>

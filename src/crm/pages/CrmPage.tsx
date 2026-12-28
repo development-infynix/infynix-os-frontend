@@ -15,6 +15,7 @@ import { Loader } from '@/components/Loader'
 import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
 import { ClientImportModal } from '@/clients/components/ClientImportModal'
+import { importSubject } from '@/lib/imports'
 import { ApiError } from '@/lib/api'
 import {
   appendCards,
@@ -22,6 +23,7 @@ import {
   crmBoardQuery,
   crmPipelinesQuery,
   CRM_KEY,
+  dealNoun,
   deleteCrmDeal,
   deleteCrmDeals,
   TRANSFER_CHUNK,
@@ -44,7 +46,7 @@ import { ManageStageDrawer } from '../components/ManageStageDrawer'
 import { KanbanBoard, type BoardMove, type BoardScrollState, type KanbanBoardHandle } from '../components/KanbanBoard'
 import { PipelineSelect } from '../components/PipelineSelect'
 import { SearchDealsDialog } from '../components/SearchDealsDialog'
-import type { BoardColumns, CrmDeal } from '../types'
+import type { BoardColumns, CrmDeal, PipelineKind } from '../types'
 
 type Tab = 'pipeline' | 'actions'
 
@@ -375,7 +377,7 @@ export function CrmPage() {
       <div className="grid min-h-[70dvh] w-full place-items-center px-6 pt-8 text-center sm:hidden">
         <div className="max-w-sm">
           <ComputerIllustration />
-          <h2 className="mt-4 text-title font-semibold tracking-title text-ink">CRM isn’t available on mobile</h2>
+          <h2 className="mt-4 text-title font-semibold tracking-title text-ink">Pipeline isn’t available on mobile</h2>
           <p className="mx-auto mt-1.5 max-w-[28ch] text-body text-ink-2">
             Switch to a desktop screen to manage your pipeline, deals and actions.
           </p>
@@ -383,12 +385,12 @@ export function CrmPage() {
       </div>
 
       <div className="hidden w-full flex-col px-5 pb-24 sm:flex sm:min-h-0 sm:flex-1 sm:px-10 sm:py-10">
-        <h1 className="sr-only">CRM</h1>
+        <h1 className="sr-only">Pipeline</h1>
 
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-4 sm:pt-0">
           <div
             role="tablist"
-            aria-label="CRM sections"
+            aria-label="Pipeline sections"
             onKeyDown={onTabKeyDown}
             className="flex shrink-0 gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
           >
@@ -450,6 +452,7 @@ export function CrmPage() {
                 {/* Add/import deals governs the whole button; with it, every way in shows. */}
                 {!selecting && canAddDeals && (
                   <AddDealMenu
+                    kind={pipeline?.kind ?? 'client'}
                     disabled={!pipeline || !firstStage}
                     onForm={() => setAdding(true)}
                     onExistingImport={() => setAddingFromImports(true)}
@@ -605,6 +608,7 @@ export function CrmPage() {
           open={searching}
           onOpenChange={setSearching}
           pipelineId={activePipelineId}
+          kind={pipeline?.kind ?? 'client'}
           stages={stages}
           onPick={setViewing}
         />
@@ -633,9 +637,16 @@ export function CrmPage() {
           pipelineName={pipeline?.name ?? 'this pipeline'}
           stageId={firstStage?.id}
           stageName={firstStage?.name ?? 'the first stage'}
+          kind={pipeline?.kind ?? 'client'}
           onAdded={(deal) => {
             setPendingJump(deal.id)
-            setNotice(deal.existingClient ? `${deal.name} was already a client, so they were added as a deal.` : null)
+            setNotice(
+              deal.existingClient
+                ? pipeline?.kind === 'company'
+                  ? `${deal.name} was already in Companies, so it was added as an opportunity.`
+                  : `${deal.name} was already a client, so they were added as a deal.`
+                : null,
+            )
           }}
         />
         <ManageStageDrawer open={managingStages} onOpenChange={setManagingStages} pipelineId={activePipelineId} />
@@ -660,8 +671,10 @@ export function CrmPage() {
           tone="danger"
           icon={null}
           width="compact"
-          title={`Delete ${deletingDeal?.name ?? 'this deal'}?`}
-          description={`The deal will be removed from ${pipeline?.name ?? 'this pipeline'}. The client stays in your directory. This can’t be undone.`}
+          title={`Delete ${deletingDeal?.name ?? `this ${dealNoun(pipeline?.kind, { lower: true })}`}?`}
+          description={`The ${dealNoun(pipeline?.kind, { lower: true })} will be removed from ${pipeline?.name ?? 'this pipeline'}. The ${
+            pipeline?.kind === 'company' ? 'company stays in Companies' : 'client stays in your directory'
+          }. This can’t be undone.`}
           confirmLabel="Delete"
           pendingLabel="Deleting…"
           onConfirm={async () => {
@@ -679,8 +692,12 @@ export function CrmPage() {
           tone="danger"
           icon={null}
           width="compact"
-          title={`Delete ${selected.size} deal${selected.size === 1 ? '' : 's'}?`}
-          description={`${selected.size === 1 ? 'It' : 'They'}’ll be removed from ${pipeline?.name ?? 'this pipeline'}. The clients stay in your directory. This can’t be undone.`}
+          title={`Delete ${selected.size} ${dealNoun(pipeline?.kind, { plural: selected.size !== 1, lower: true })}?`}
+          description={`${selected.size === 1 ? 'It' : 'They'}’ll be removed from ${pipeline?.name ?? 'this pipeline'}. The ${
+            pipeline?.kind === 'company'
+              ? `${selected.size === 1 ? 'company stays' : 'companies stay'} in Companies`
+              : `${selected.size === 1 ? 'client stays' : 'clients stay'} in your directory`
+          }. This can’t be undone.`}
           confirmLabel="Delete"
           pendingLabel="Deleting…"
           onConfirm={deleteSelected}
@@ -716,6 +733,7 @@ export function CrmPage() {
               open={importingData}
               onOpenChange={setImportingData}
               pipeline={{ ...pipeline, stages }}
+              subject={importSubject(pipeline.kind)}
             />
           </>
         )}
@@ -752,16 +770,19 @@ function LoadFailure({ message, onRetry }: { message: string; onRetry: () => voi
 }
 
 /**
- * Add deal (CRM › Add/import deals): one button with three ways in.
- * Form is the single-deal dialog; Existing import adds whole imports' clients;
- * Import data runs the Excel import and adds what it creates.
+ * Add deal (Pipeline › Add/import deals): one button with three ways in.
+ * Form is the single-deal dialog; Existing import adds whole imports' clients
+ * (companies, in an Opportunities pipeline); Import data runs the Excel import
+ * and adds what it creates.
  */
 function AddDealMenu({
+  kind,
   disabled,
   onForm,
   onExistingImport,
   onImportData,
 }: {
+  kind: PipelineKind
   disabled: boolean
   onForm: () => void
   onExistingImport: () => void
@@ -798,11 +819,24 @@ function AddDealMenu({
     action()
   }
 
+  // An Opportunities pipeline adds companies: by form, from company imports, or a new company spreadsheet.
+  const company = kind === 'company'
   const items = [
-    { label: 'Form', hint: 'Add one client as a deal', icon: PenLine, action: onForm },
-    { label: 'Existing import', hint: 'Add the clients from imports', icon: FileSpreadsheet, action: onExistingImport },
+    {
+      label: 'Form',
+      hint: company ? 'Add one company as an opportunity' : 'Add one client as a deal',
+      icon: PenLine,
+      action: onForm,
+    },
+    {
+      label: 'Existing import',
+      hint: company ? 'Add the companies from imports' : 'Add the clients from imports',
+      icon: FileSpreadsheet,
+      action: onExistingImport,
+    },
     { label: 'Import data', hint: 'Import a spreadsheet into this pipeline', icon: Upload, action: onImportData },
   ]
+  const noun = company ? 'opportunity' : 'deal'
 
   return (
     <div ref={ref} className="relative">
@@ -812,13 +846,13 @@ function AddDealMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label="Add a deal"
-        title="Add a deal"
+        aria-label={`Add ${company ? 'an' : 'a'} ${noun}`}
+        title={`Add ${company ? 'an' : 'a'} ${noun}`}
         disabled={disabled}
         className="w-9 px-0! sm:w-auto sm:px-3.5!"
       >
         <Plus size={16} strokeWidth={2.25} aria-hidden className="shrink-0" />
-        <span className="hidden sm:inline">Add deal</span>
+        <span className="hidden sm:inline">Add {noun}</span>
         <ChevronDown
           size={15}
           strokeWidth={2}
@@ -830,7 +864,7 @@ function AddDealMenu({
         <ul
           id={menuId}
           role="menu"
-          aria-label="Add a deal"
+          aria-label={`Add ${company ? 'an' : 'a'} ${noun}`}
           className="absolute right-0 z-30 mt-1 w-64 rounded-lg bg-surface py-1 shadow-dialog"
         >
           {items.map(({ label, hint, icon: Icon, action }, index) => (

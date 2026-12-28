@@ -6,6 +6,8 @@ import { ExpandPicker } from '@/components/ExpandPicker'
 import { FormError, FormField } from '@/components/FormField'
 import { ApiError } from '@/lib/api'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
+import { dealNoun } from '@/lib/crm'
+import type { PipelineKind } from '@/crm/types'
 import {
   followupAssigneesQuery,
   followupDealsQuery,
@@ -57,7 +59,7 @@ export function newDue(day: string, now: { date: string; time: string }, timezon
 /**
  * Create and edit a follow-up (docs/crm-module.md Part 6 §3). Creating is a
  * cascade: the pipeline unlocks who it's for (people on that pipeline), which
- * unlocks the client (their deals there). Without the Clients menu the
+ * unlocks the client, or the company in an Opportunities pipeline (their deals there). Without the Clients menu the
  * assignee is locked to the viewer (F7). Editing works the same way, starting
  * from the current choices, so the assignee always owns the deal (F11).
  */
@@ -68,7 +70,13 @@ export function FollowupForm({ event, day, timezone, viewer, onCancel, onSubmit 
   const [pipelineId, setPipelineId] = useState(event?.pipelineId ?? '')
   const [assigneeId, setAssigneeId] = useState(event?.assigneeId ?? '')
   const [deal, setDeal] = useState<FollowupDealOption | null>(
-    event?.dealId ? { id: event.dealId, clientName: event.clientName ?? 'Deleted client', stageName: '' } : null,
+    event?.dealId
+      ? {
+          id: event.dealId,
+          clientName: event.clientName ?? (event.pipelineKind === 'company' ? 'Deleted company' : 'Deleted client'),
+          stageName: '',
+        }
+      : null,
   )
   const [date, setDate] = useState(due.date)
   const [time, setTime] = useState(due.time)
@@ -97,7 +105,7 @@ export function FollowupForm({ event, day, timezone, viewer, onCancel, onSubmit 
     if (!title.trim()) next.title = 'Give the follow-up a title'
     if (!pipelineId) next.pipeline = 'Choose a pipeline'
     else if (!assigneeId) next.assignee = 'Choose who will follow up'
-    else if (!deal) next.deal = 'Choose the client'
+    else if (!deal) next.deal = `Choose the ${subject}`
     let when: Date | null = null
     if (!date || !time) next.due = 'Set when to follow up'
     else {
@@ -132,6 +140,13 @@ export function FollowupForm({ event, day, timezone, viewer, onCancel, onSubmit 
   const pipelineName =
     pipelines.data?.items.find((p) => p.id === pipelineId)?.name ??
     (event && pipelineId === event.pipelineId ? event.pipelineName : undefined)
+  // An Opportunities pipeline's deals are companies: the deal field says "Company".
+  const pipelineKind =
+    pipelines.data?.items.find((p) => p.id === pipelineId)?.kind ??
+    (event && pipelineId === event.pipelineId ? event.pipelineKind : null) ??
+    'client'
+  const subject = pipelineKind === 'company' ? 'company' : 'client'
+  const subjectLabel = pipelineKind === 'company' ? 'Company' : 'Client'
   const assignee =
     assignees.data?.items.find((person) => person.id === assigneeId) ??
     (event && assigneeId === event.assigneeId && event.assigneeName
@@ -251,8 +266,13 @@ export function FollowupForm({ event, day, timezone, viewer, onCancel, onSubmit 
             )}
           </FormField>
 
-          <FormField label="Client" error={errors.deal} hint={assigneeId ? 'Their deals in this pipeline.' : undefined}>
+          <FormField
+            label={subjectLabel}
+            error={errors.deal}
+            hint={assigneeId ? `Their ${dealNoun(pipelineKind, { plural: true, lower: true })} in this pipeline.` : undefined}
+          >
             <DealPicker
+              kind={pipelineKind}
               pipelineId={pipelineId}
               assigneeId={assigneeId}
               value={deal}
@@ -331,6 +351,7 @@ export function FollowupForm({ event, day, timezone, viewer, onCancel, onSubmit 
 
 /** The client: the assignee's deals in the pipeline, searched on the server, in an expanding picker. */
 function DealPicker({
+  kind,
   pipelineId,
   assigneeId,
   value,
@@ -339,6 +360,7 @@ function DealPicker({
   onChange,
   disabled,
 }: {
+  kind: PipelineKind
   pipelineId: string
   assigneeId: string
   value: FollowupDealOption | null
@@ -362,12 +384,12 @@ function DealPicker({
 
   return (
     <ExpandPicker
-      label="Client"
+      label={kind === 'company' ? 'Company' : 'Client'}
       open={open}
       onToggle={onToggle}
       disabled={disabled}
       loading={isPending || isFetching}
-      placeholder={disabled ? 'Choose who it’s for first' : 'Choose a client'}
+      placeholder={disabled ? 'Choose who it’s for first' : `Choose a ${kind === 'company' ? 'company' : 'client'}`}
       value={
         value ? (
           <>
@@ -377,7 +399,11 @@ function DealPicker({
         ) : null
       }
       selected={value?.id ?? ''}
-      emptyText={needle ? 'No client matches.' : 'They have no deals in this pipeline.'}
+      emptyText={
+        needle
+          ? `No ${kind === 'company' ? 'company' : 'client'} matches.`
+          : `They have no ${dealNoun(kind, { plural: true, lower: true })} in this pipeline.`
+      }
       options={data.map((deal) => ({ value: deal.id, label: deal.clientName, meta: deal.stageName }))}
       onPick={(id) => {
         const picked = data.find((deal) => deal.id === id)

@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError } from '@/lib/api'
 import { CLIENTS_KEY } from '@/lib/clients'
+import { COMPANIES_KEY } from '@/lib/companies'
 import { addCrmDeals, CRM_BULK_CHUNK, CRM_KEY } from '@/lib/crm'
+import type { PipelineKind } from './types'
 
 export type AddToPipelinePhase = 'idle' | 'running' | 'done' | 'failed'
 
@@ -31,10 +33,13 @@ interface Target {
 export function useAddToPipeline({
   onDone,
   origin = 'clients',
+  kind = origin === 'companies' ? 'company' : 'client',
 }: {
   onDone?: () => void
-  /** For the deals' history: from the Clients page, or from an import. */
-  origin?: 'clients' | 'import'
+  /** For the deals' history: from the Clients or Companies page, or from an import. */
+  origin?: 'clients' | 'companies' | 'import'
+  /** What the ids are: companies (into an Opportunities pipeline) send companyIds. */
+  kind?: PipelineKind
 } = {}) {
   const queryClient = useQueryClient()
   const [phase, setPhase] = useState<AddToPipelinePhase>('idle')
@@ -53,7 +58,7 @@ export function useAddToPipeline({
         const result = await addCrmDeals({
           pipelineId: target.pipelineId,
           stageId: target.stageId,
-          clientIds: chunk,
+          ...(kind === 'company' ? { companyIds: chunk } : { clientIds: chunk }),
           origin,
         })
         current = {
@@ -84,6 +89,7 @@ export function useAddToPipeline({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: CRM_KEY }),
       queryClient.invalidateQueries({ queryKey: CLIENTS_KEY }),
+      queryClient.invalidateQueries({ queryKey: COMPANIES_KEY }),
     ])
   }
 

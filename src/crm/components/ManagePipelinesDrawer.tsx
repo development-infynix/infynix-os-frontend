@@ -225,11 +225,16 @@ function DeletePipelineAlert({
         ) : counts ? (
           <>
             This deletes the pipeline, its {plural(counts.stageCount, 'stage')} and{' '}
-            <strong className="font-semibold text-ink">{plural(counts.dealCount, 'deal')}</strong>. The clients stay in
-            your directory. This can’t be undone.
+            <strong className="font-semibold text-ink">
+              {pipeline?.kind === 'company'
+                ? `${counts.dealCount} ${counts.dealCount === 1 ? 'opportunity' : 'opportunities'}`
+                : plural(counts.dealCount, 'deal')}
+            </strong>
+            . The {pipeline?.kind === 'company' ? 'companies stay in Companies' : 'clients stay in your directory'}. This
+            can’t be undone.
           </>
         ) : (
-          'This deletes the pipeline with all of its stages and deals. The clients stay in your directory. This can’t be undone.'
+          `This deletes the pipeline with all of its stages and ${pipeline?.kind === 'company' ? 'opportunities. The companies stay in Companies' : 'deals. The clients stay in your directory'}. This can’t be undone.`
         )
       }
       confirmLabel="Delete pipeline"
@@ -335,7 +340,8 @@ function PipelineRow({
               {pipeline.name}
             </span>
             <span className="block text-caption text-ink-3 tabular-nums">
-              {stageCount} {stageCount === 1 ? 'stage' : 'stages'}
+              {stageCount}{' '}
+              {stageCount === 1 ? 'stage' : 'stages'}
             </span>
           </span>
         )}

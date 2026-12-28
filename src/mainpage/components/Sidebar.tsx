@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   BarChart3,
+  Building2,
   CalendarDays,
   FolderKanban,
   Handshake,
@@ -27,6 +28,7 @@ type NavPath =
   | '/'
   | '/admin/users'
   | '/clients'
+  | '/companies'
   | '/crm'
   | '/calendar'
   | '/reports'
@@ -46,7 +48,8 @@ interface NavItem {
 const MAIN_NAV: NavItem[] = [
   { to: '/', label: 'Overview', icon: House },
   { to: '/clients', label: 'Clients', icon: Users, access: 'clients' },
-  { to: '/crm', label: 'CRM', icon: Handshake, access: 'crm' },
+  { to: '/companies', label: 'Companies', icon: Building2, access: 'companies' },
+  { to: '/crm', label: 'Pipeline', icon: Handshake, access: 'crm' },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, access: 'calendar' },
   { to: '/reports', label: 'Reports', icon: BarChart3, access: 'reports' },
   { to: '/payments-budget', label: 'Payments & Budget', icon: Wallet, access: 'payments-budget' },
@@ -140,13 +143,13 @@ export function Sidebar({ onClose, collapsed = false, onToggleCollapse }: Sideba
         )}
       </div>
 
-      <nav aria-label="Main" className={`flex-1 overflow-y-auto pt-4 ${collapsed ? 'px-2' : 'px-2.5'}`}>
+      <nav aria-label="Main" className="flex-1 overflow-y-auto pt-4">
         <NavList items={nav} onNavigate={onClose} collapsed={collapsed} />
       </nav>
 
       <div className="border-t border-line">
         {isAdmin && (
-          <nav aria-label="Admin" className={`border-b border-line py-2 ${collapsed ? 'px-2' : 'px-2.5'}`}>
+          <nav aria-label="Admin" className="border-b border-line py-2">
             <NavList items={ADMIN_NAV} onNavigate={onClose} collapsed={collapsed} />
           </nav>
         )}
@@ -232,13 +235,13 @@ function NavList({
   return (
     <ul className="flex flex-col divide-y divide-line">
       {items.map(({ to, label, icon: Icon }) => (
-        <li key={to} className="py-1 first:pt-0 last:pb-0">
+        <li key={to}>
           <Link
             to={to}
             onClick={onNavigate}
             activeOptions={{ exact: to === '/' }}
             title={collapsed ? label : undefined}
-            className={`group flex h-8 items-center rounded-md text-body font-medium text-ink-2 transition duration-100 hover:bg-surface-hover hover:text-ink data-[status=active]:[background:var(--btn-primary-bg)] data-[status=active]:[box-shadow:var(--btn-primary-shadow)] data-[status=active]:text-on-primary data-[status=active]:hover:brightness-[1.06] data-[status=active]:hover:text-on-primary ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-2'}`}
+            className={`group flex h-10 items-center text-body font-medium text-ink-2 transition-colors duration-100 hover:bg-surface-hover hover:text-ink data-[status=active]:[background:var(--btn-primary-bg)] data-[status=active]:[box-shadow:var(--btn-primary-shadow)] data-[status=active]:text-on-primary data-[status=active]:hover:brightness-[1.06] data-[status=active]:hover:text-on-primary ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'}`}
           >
             <Icon size={16} strokeWidth={1.9} className="shrink-0" />
             <span className={collapsed ? 'sr-only' : undefined}>{label}</span>

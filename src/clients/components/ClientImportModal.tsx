@@ -9,16 +9,9 @@ import { Button } from '@/components/Button'
 import { FormError, FormField } from '@/components/FormField'
 import { SuccessState } from '@/components/SuccessState'
 import { Modal } from '@/components/Modal'
-import {
-  CLIENTS_KEY,
-  CLIENT_IMPORTS_KEY,
-  chunkImportRows,
-  clientImportIdsQuery,
-  createClientImport,
-  deleteClientImport,
-  importClientsChunk,
-  type ClientInput,
-} from '@/lib/clients'
+import { chunkImportRows } from '@/lib/clients'
+import { dealNoun } from '@/lib/crm'
+import { CLIENT_IMPORTS, type ImportRowInput, type ImportSubject } from '@/lib/imports'
 
 const STEPS = ['Upload file', 'Match fields', 'Select fields', 'Preview'] as const
 const MAX_ROWS = 500
@@ -32,16 +25,19 @@ interface ParsedFile {
 
 interface FieldMapping {
   name: string
+  website: string
   email: string
   phone: string
 }
 
+const EMPTY_MAPPING: FieldMapping = { name: '', website: '', email: '', phone: '' }
+
 interface ImportResult {
   created: number
   skipped: number
-  /** Rows whose person is already in the directory (or repeated in the file): not created again. */
+  /** Rows already on file (or repeated in the file): not created again. */
   duplicates: number
-  /** The existing clients the duplicates matched: from the CRM page they still go into the pipeline. */
+  /** The existing records the duplicates matched: from the Pipeline page they still go into the pipeline. */
   existingIds: string[]
 }
 
@@ -71,11 +67,12 @@ function parseWorkbook(fileName: string, buffer: ArrayBuffer): ParsedFile {
   return { name: fileName, headers, rows }
 }
 
-function guessMapping(headers: string[]): FieldMapping {
+function guessMapping(headers: string[], subject: ImportSubject): FieldMapping {
   const find = (needles: string[]) =>
     headers.find((header) => needles.some((needle) => header.toLowerCase().includes(needle))) ?? ''
   return {
-    name: find(['name', 'client', 'company']),
+    name: find(['name', 'client', 'company', 'organisation', 'organization', 'business']),
+    website: subject.hasWebsite ? find(['website', 'web site', 'url', 'domain', 'site']) : '',
     email: find(['email', 'e-mail', 'mail']),
     phone: find(['phone', 'mobile', 'tel']),
   }
@@ -85,9 +82,12 @@ export function ClientImportModal({
   open,
   onOpenChange,
   pipeline,
+  subject = CLIENT_IMPORTS,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Clients (default) or companies. */
+  subject?: ImportSubject
   /**
    * Opened from the CRM page (Add deal › Import data): the imported clients
    * also become deals in this pipeline, in the stage picked on the last step.
@@ -100,13 +100,14 @@ export function ClientImportModal({
   const [importId, setImportId] = useState<string | null>(null)
   /** Fetching the new clients' ids failed: nothing was sent to the pipeline yet. */
   const [idsFailed, setIdsFailed] = useState(false)
-  const pipelineRun = useAddToPipeline({ origin: 'import' })
+  const pipelineRun = useAddToPipeline({ origin: 'import', kind: subject.kind })
+  const { one, many } = subject
   const stage = pipeline?.stages.find((item) => item.id === stageId) ?? pipeline?.stages[0] ?? null
   const where = pipeline ? (stage ? `${pipeline.name} › ${stage.name}` : pipeline.name) : ''
   const addingToPipeline = pipelineRun.phase === 'running'
   const [step, setStep] = useState<Step>(1)
   const [file, setFile] = useState<ParsedFile | null>(null)
-  const [mapping, setMapping] = useState<FieldMapping>({ name: '', email: '', phone: '' })
+  const [mapping, setMapping] = useState<FieldMapping>(EMPTY_MAPPING)
   const [customFields, setCustomFields] = useState<string[]>([])
   const [importName, setImportName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -117,7 +118,7 @@ export function ClientImportModal({
   function reset() {
     setStep(1)
     setFile(null)
-    setMapping({ name: '', email: '', phone: '' })
+    setMapping(EMPTY_MAPPING)
     setCustomFields([])
     setImportName('')
     setError(null)
@@ -153,7 +154,7 @@ export function ClientImportModal({
         return
       }
       setFile(parsed)
-      setMapping(guessMapping(parsed.headers))
+      setMapping(guessMapping(parsed.headers, subject))
       setCustomFields([])
       setImportName('')
       setError(null)
@@ -163,30 +164,36 @@ export function ClientImportModal({
     }
   }
 
-  const selectedColumns = [mapping.name, mapping.email, mapping.phone].filter(Boolean)
+  const selectedColumns = [mapping.name, mapping.website, mapping.email, mapping.phone].filter(Boolean)
   const availableCustomFields = file?.headers.filter((header) => !selectedColumns.includes(header)) ?? []
 
-  const canContinue = step === 1 ? !!file : step === 2 ? !!mapping.name && (!!mapping.email || !!mapping.phone) : true
+  const canContinue =
+    step === 1
+      ? !!file
+      : step === 2
+        ? !!mapping.name && (!subject.needsContact || !!mapping.email || !!mapping.phone)
+        : true
 
   async function runImport() {
     if (!file) return
-    const payloads: ClientInput[] = []
+    const payloads: ImportRowInput[] = []
     let invalid = 0
     for (const row of file.rows) {
       const name = (row[mapping.name] ?? '').trim()
+      const website = mapping.website ? row[mapping.website]?.trim() || null : null
       const email = mapping.email ? row[mapping.email]?.trim() || null : null
       const phone = mapping.phone ? row[mapping.phone]?.trim() || null : null
-      if (!name || (!email && !phone)) {
+      if (!name || (subject.needsContact && !email && !phone)) {
         invalid += 1
         continue
       }
       const customDetails = Object.fromEntries(
         customFields.filter((header) => row[header]?.trim()).map((header) => [header, row[header]!.trim()]),
       )
-      payloads.push({ name, email, phone, customDetails })
+      payloads.push({ name, ...(subject.hasWebsite ? { website } : {}), email, phone, customDetails })
     }
     if (!payloads.length) {
-      setError('No rows have a name plus email or phone.')
+      setError(subject.needsContact ? 'No rows have a name plus email or phone.' : 'No rows have a name.')
       return
     }
 
@@ -200,7 +207,7 @@ export function ClientImportModal({
     /** The import record, once registered: dropped again if the run adds nobody. */
     let jobId: string | null = null
     try {
-      const job = await createClientImport({
+      const job = await subject.createImport({
         name: importName.trim(),
         fileName: file.name,
         rowCount: file.rows.length,
@@ -209,22 +216,22 @@ export function ClientImportModal({
       // Chunks by size, not a fixed count: usually the whole file in one request.
       let sent = 0
       for (const chunk of chunkImportRows(payloads)) {
-        const outcome = await importClientsChunk(job.id, chunk)
+        const outcome = await subject.importChunk(job.id, chunk)
         created += outcome.created
         skipped += outcome.skipped
         duplicates += outcome.duplicates
-        for (const id of outcome.existingClientIds) existingIds.add(id)
+        for (const id of outcome.existingIds) existingIds.add(id)
         sent += chunk.length
         setProgress({ current: sent, total: payloads.length })
       }
       // An import that added nobody (every row a duplicate or invalid) isn't worth a record.
       if (created === 0) await dropEmptyImport(job.id)
-      await queryClient.invalidateQueries({ queryKey: CLIENTS_KEY })
-      await queryClient.invalidateQueries({ queryKey: CLIENT_IMPORTS_KEY })
+      await queryClient.invalidateQueries({ queryKey: subject.recordsKey })
+      await queryClient.invalidateQueries({ queryKey: subject.importsKey })
       const finished = { created, skipped, duplicates, existingIds: [...existingIds] }
       setResult(finished)
       setImportId(created > 0 ? job.id : null)
-      // With no clients of its own, only the existing clients it matched go to the pipeline.
+      // With no records of its own, only the existing ones it matched go to the pipeline.
       if (pipeline && (created > 0 || existingIds.size > 0)) {
         void addToPipeline(created > 0 ? job.id : '', finished.existingIds)
       }
@@ -232,7 +239,7 @@ export function ClientImportModal({
       // Failed before adding anyone: don't leave an empty import behind either.
       if (jobId && created === 0) {
         await dropEmptyImport(jobId)
-        await queryClient.invalidateQueries({ queryKey: CLIENT_IMPORTS_KEY })
+        await queryClient.invalidateQueries({ queryKey: subject.importsKey })
       }
       setError('Couldn’t finish the import. Try again.')
       setProgress(null)
@@ -244,7 +251,7 @@ export function ClientImportModal({
   /** Best effort: if it fails, the empty import just stays listed and can be deleted by hand. */
   async function dropEmptyImport(id: string) {
     try {
-      await deleteClientImport(id)
+      await subject.deleteImport(id)
     } catch {
       // Ignore: nothing else depends on it.
     }
@@ -259,7 +266,7 @@ export function ClientImportModal({
     if (!pipeline || !stage) return
     setIdsFailed(false)
     try {
-      const created = id ? await queryClient.fetchQuery({ ...clientImportIdsQuery(id), staleTime: 0 }) : []
+      const created = id ? await queryClient.fetchQuery({ ...subject.importIdsQuery(id), staleTime: 0 }) : []
       const ids = [...new Set([...created, ...existingIds])]
       pipelineRun.start(ids, { pipelineId: pipeline.id, stageId: stage.id })
     } catch {
@@ -285,11 +292,11 @@ export function ClientImportModal({
       busy={importing || addingToPipeline}
       bare={succeeded}
       wide
-      title="Import clients"
+      title={`Import ${many}`}
       description={
         pipeline
-          ? `Bring a spreadsheet of clients into the directory and add them to ${pipeline.name}.`
-          : 'Bring a spreadsheet of clients into the directory.'
+          ? `Bring a spreadsheet of ${many} into ${subject.kind === 'company' ? 'Companies' : 'the directory'} and add them to ${pipeline.name}.`
+          : `Bring a spreadsheet of ${many} into ${subject.kind === 'company' ? 'Companies' : 'the directory'}.`
       }
     >
       <div className="flex max-h-[min(70vh,34rem)] flex-col overflow-hidden sm:max-h-[min(82vh,46rem)]">
@@ -301,6 +308,7 @@ export function ClientImportModal({
               rowsSent={progress?.current ?? 0}
               rowsTotal={progress?.total ?? 0}
               result={result}
+              subject={subject}
               pipelineStep={
                 pipeline
                   ? {
@@ -361,7 +369,7 @@ export function ClientImportModal({
               </label>
             ) : step === 2 ? (
               <div className="flex flex-col gap-4">
-                <p className="text-label text-ink-2">Match the columns that hold each client's contact details.</p>
+                <p className="text-label text-ink-2">Match the columns that hold each {one}'s details.</p>
                 <ColumnSelect
                   id="import-name"
                   label="Name"
@@ -370,6 +378,16 @@ export function ClientImportModal({
                   placeholder="Select a column"
                   onChange={(value) => setMapping({ ...mapping, name: value })}
                 />
+                {subject.hasWebsite && (
+                  <ColumnSelect
+                    id="import-website"
+                    label="Website"
+                    value={mapping.website}
+                    options={file?.headers ?? []}
+                    placeholder="None"
+                    onChange={(value) => setMapping({ ...mapping, website: value })}
+                  />
+                )}
                 <ColumnSelect
                   id="import-email"
                   label="Email"
@@ -386,7 +404,11 @@ export function ClientImportModal({
                   placeholder="None"
                   onChange={(value) => setMapping({ ...mapping, phone: value })}
                 />
-                <p className="text-caption text-ink-3">Name and at least one of email or phone are required.</p>
+                <p className="text-caption text-ink-3">
+                  {subject.needsContact
+                    ? 'Name and at least one of email or phone are required.'
+                    : 'Name is required. Rows whose website, email or phone is already in Companies are skipped.'}
+                </p>
               </div>
             ) : step === 3 ? (
               <div>
@@ -455,6 +477,7 @@ export function ClientImportModal({
                     <thead className="bg-canvas/60 text-ink-3">
                       <tr>
                         <th className="px-3 py-2 font-medium whitespace-nowrap">Name</th>
+                        {subject.hasWebsite && <th className="px-3 py-2 font-medium whitespace-nowrap">Website</th>}
                         <th className="px-3 py-2 font-medium whitespace-nowrap">Email</th>
                         <th className="px-3 py-2 font-medium whitespace-nowrap">Phone</th>
                         {customFields.map((header) => (
@@ -468,6 +491,9 @@ export function ClientImportModal({
                       {preview.map((row, index) => (
                         <tr key={index} className="text-ink-2">
                           <td className="px-3 py-2 whitespace-nowrap">{row[mapping.name] || '—'}</td>
+                          {subject.hasWebsite && (
+                            <td className="px-3 py-2 whitespace-nowrap">{row[mapping.website] || '—'}</td>
+                          )}
                           <td className="px-3 py-2 whitespace-nowrap">{row[mapping.email] || '—'}</td>
                           <td className="px-3 py-2 whitespace-nowrap">{row[mapping.phone] || '—'}</td>
                           {customFields.map((header) => (
@@ -516,7 +542,7 @@ export function ClientImportModal({
               loading={importing}
               disabled={!importName.trim()}
             >
-              {importing ? 'Importing…' : `Import ${file?.rows.length ?? 0} clients`}
+              {importing ? 'Importing…' : `Import ${file?.rows.length ?? 0} ${many}`}
             </Button>
           )}
         </div>
@@ -634,6 +660,7 @@ function ImportRun({
   rowsSent,
   rowsTotal,
   result,
+  subject,
   pipelineStep,
 }: {
   /** The primary Done under the success panel. */
@@ -642,8 +669,10 @@ function ImportRun({
   rowsSent: number
   rowsTotal: number
   result: ImportResult | null
+  subject: ImportSubject
   pipelineStep?: PipelineStep
 }) {
+  const { one, many, onFile } = subject
   const importState: StepState = importing ? 'running' : result ? 'done' : 'waiting'
   // Until the import finishes, assume every row will reach the pipeline step; then use the real count.
   const addTotal = pipelineStep
@@ -663,7 +692,7 @@ function ImportRun({
     : finished
       ? 'Done'
       : importState === 'running'
-        ? 'Importing clients…'
+        ? `Importing ${many}…`
         : `Adding to ${pipelineStep?.where.split(' › ')[0] ?? 'the pipeline'}…`
 
   const tally = pipelineStep?.run.tally
@@ -680,13 +709,14 @@ function ImportRun({
         }
       >
         <p>
-          {number.format(result.created)} {result.created === 1 ? 'client' : 'clients'} added
-          {result.duplicates ? ` · ${number.format(result.duplicates)} already in your directory` : ''}
+          {number.format(result.created)} {result.created === 1 ? one : many} added
+          {result.duplicates ? ` · ${number.format(result.duplicates)} already ${onFile}` : ''}
           {result.skipped ? ` · ${number.format(result.skipped)} skipped` : ''}
         </p>
         {pipelineStep && pipelineStep.state === 'done' && tally && (
           <p>
-            {number.format(tally.added)} {tally.added === 1 ? 'deal' : 'deals'} in {pipelineStep.where}
+            {number.format(tally.added)} {dealNoun(subject.kind, { plural: tally.added !== 1, lower: true })} in{' '}
+            {pipelineStep.where}
             {tally.alreadyInPipeline ? ` · ${number.format(tally.alreadyInPipeline)} already there` : ''}
           </p>
         )}
@@ -699,14 +729,14 @@ function ImportRun({
     : pipelineStep.state === 'waiting'
       ? 'Starts when the import finishes'
       : pipelineStep.state === 'skipped'
-        ? 'No new clients to add'
+        ? `No new ${many} to add`
         : pipelineStep.state === 'failed'
           ? (pipelineStep.error ?? 'Stopped.')
           : pipelineStep.state === 'done'
             ? [
                 `${number.format(tally!.added)} added`,
                 tally!.alreadyInPipeline ? `${number.format(tally!.alreadyInPipeline)} already there` : '',
-                tally!.notFound ? `${number.format(tally!.notFound)} no longer in your directory` : '',
+                tally!.notFound ? `${number.format(tally!.notFound)} no longer ${onFile}` : '',
               ]
                 .filter(Boolean)
                 .join(' · ')
@@ -739,12 +769,12 @@ function ImportRun({
       <ol className="mt-5 flex flex-col gap-3.5" aria-label="Import steps">
         <RunStep
           state={importState}
-          title="Import clients"
+          title={`Import ${many}`}
           detail={
             result
               ? [
                   `${number.format(result.created)} added`,
-                  result.duplicates ? `${number.format(result.duplicates)} already in your directory` : '',
+                  result.duplicates ? `${number.format(result.duplicates)} already ${onFile}` : '',
                   result.skipped ? `${number.format(result.skipped)} skipped` : '',
                 ]
                   .filter(Boolean)

@@ -3,6 +3,8 @@ import { IllustrationButton } from '@/components/IllustrationButton'
 interface ImportsEmptyProps {
   title?: string
   description?: string
+  /** The drawing's button label. */
+  label?: string
   /** Opens the spreadsheet import. The drawing is the button that does it. */
   onImport?: () => void
 }
@@ -17,12 +19,13 @@ interface ImportsEmptyProps {
 export function ImportsEmpty({
   title = 'No imports yet',
   description = 'Import a spreadsheet of contacts and every batch lands here, with a record of the rows it added and skipped.',
+  label = 'Import clients from a spreadsheet',
   onImport,
 }: ImportsEmptyProps) {
   return (
     <div className="grid min-h-64 flex-1 place-items-center px-6 py-10 text-center">
       <div className="max-w-sm">
-        <IllustrationButton label="Import clients from a spreadsheet" onClick={onImport}>
+        <IllustrationButton label={label} onClick={onImport}>
           <ImportsIllustration />
         </IllustrationButton>
         <h2 className="mt-4 text-title font-semibold tracking-title text-ink">{title}</h2>

@@ -4,6 +4,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
 import { Modal } from '@/components/Modal'
+import { SearchIllustration } from '@/components/SearchIllustration'
 import { clientsPageQuery, hasContact, type Client } from '@/lib/clients'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
 
@@ -109,7 +110,12 @@ function SearchPanel({ onSelect }: { onSelect: (client: Client) => void }) {
 
       <div className="mt-3 h-72 overflow-y-auto overscroll-contain" aria-live="polite">
         {!query ? (
-          <p className="grid h-full place-items-center text-label text-ink-3">Type a name, email or phone to find someone.</p>
+          <div className="grid h-full place-items-center text-center">
+            <div>
+              <SearchIllustration subject="client" />
+              <p className="mt-2 text-label text-ink-3">Search by name, email or phone</p>
+            </div>
+          </div>
         ) : isError ? (
           <div className="grid h-full place-items-center text-center">
             <div>
@@ -124,7 +130,12 @@ function SearchPanel({ onSelect }: { onSelect: (client: Client) => void }) {
             <Loader label="Searching clients" />
           </div>
         ) : !items.length ? (
-          <p className="grid h-full place-items-center text-center text-label text-ink-3">No clients match “{query}”.</p>
+          <div className="grid h-full place-items-center text-center">
+            <div>
+              <SearchIllustration subject="client" missing />
+              <p className="mt-2 text-label text-ink-3">No clients match “{query}”.</p>
+            </div>
+          </div>
         ) : (
           <ul
             id={listId}

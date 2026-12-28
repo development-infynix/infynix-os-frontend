@@ -1,15 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, Check, ChevronDown, CopyPlus, Pencil, Trash2, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, CopyPlus, ExternalLink, Pencil, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Detail, Muted, Panel } from '@/components/DetailPanel'
 import { showDetailValue } from '@/lib/detail-value'
+import { shortWebsite, websiteHref } from '@/lib/companies'
 import { ApiError } from '@/lib/api'
 import { Button } from '@/components/Button'
 import {
   CRM_KEY,
   crmAssignmentQuery,
   crmDealQuery,
+  dealNoun,
   deleteCrmDeal,
   followupsAffected,
   followupsAlert,
@@ -76,6 +78,9 @@ export function DealDetailsDrawer({
   }, [open])
 
   const stageName = stages.find((stage) => stage.id === shown?.stageId)?.name
+  // An opportunity's subject is a company (backend docs/crm-module.md Part 7).
+  const isCompany = shown?.kind === 'company'
+  const noun = dealNoun(shown?.kind)
   const entries = shown ? Object.entries(shown.customDetails ?? {}) : []
 
   const detailsTabId = `${tabsId}-details-tab`
@@ -115,7 +120,7 @@ export function DealDetailsDrawer({
             </h2>
             <div
               role="tablist"
-              aria-label="Deal sections"
+              aria-label={`${noun} sections`}
               onKeyDown={onTabKeyDown}
               className="flex w-fit gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
             >
@@ -156,13 +161,30 @@ export function DealDetailsDrawer({
               <>
                 {gone && (
                   <p role="alert" className="mb-4 rounded-lg bg-danger-soft px-3 py-2.5 text-label text-danger">
-                    This deal is no longer in the pipeline.
+                    This {noun.toLowerCase()} is no longer in the pipeline.
                   </p>
                 )}
                 {/* A scheduled follow-up comes first: it's what to act on. */}
                 {fresh.data && !gone && <DealActiveFollowup dealId={fresh.data.id} />}
-                <Panel title="Client">
+                <Panel title={isCompany ? 'Company' : 'Client'}>
                   <Detail label="Name">{shown.name}</Detail>
+                  {isCompany && (
+                    <Detail label="Website">
+                      {shown.website ? (
+                        <a
+                          href={websiteHref(shown.website)}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="inline-flex items-center gap-1 break-all text-secondary-text hover:underline"
+                        >
+                          {shortWebsite(shown.website)}
+                          <ExternalLink size={13} strokeWidth={2} aria-hidden />
+                        </a>
+                      ) : (
+                        <Muted>Not provided</Muted>
+                      )}
+                    </Detail>
+                  )}
                   <Detail label="Email">
                     {shown.email ? <span className="break-all">{shown.email}</span> : <Muted>Not provided</Muted>}
                   </Detail>
@@ -170,7 +192,7 @@ export function DealDetailsDrawer({
                     {shown.phone ? <span>{shown.phone}</span> : <Muted>Not provided</Muted>}
                   </Detail>
                 </Panel>
-                <Panel title="Deal" className="mt-4">
+                <Panel title={noun} className="mt-4">
                   <Detail label="Stage">
                     {stageName ? (
                       <span className="rounded-md bg-surface-hover px-2 py-0.5 text-label font-medium text-ink-2">
@@ -211,7 +233,9 @@ export function DealDetailsDrawer({
                       </Detail>
                     ))
                   ) : (
-                    <p className="px-3.5 py-4 text-label text-ink-3">This client has no custom details.</p>
+                    <p className="px-3.5 py-4 text-label text-ink-3">
+                      This {isCompany ? 'company' : 'client'} has no custom details.
+                    </p>
                   )}
                 </Panel>
               </>
@@ -226,7 +250,7 @@ export function DealDetailsDrawer({
               {canDelete && (
                 <Button size="sm" variant="secondary" className="text-danger" onClick={() => setConfirmingDelete(true)}>
                   <Trash2 size={15} strokeWidth={2} aria-hidden />
-                  Delete deal
+                  Delete {noun.toLowerCase()}
                 </Button>
               )}
             </div>
@@ -238,7 +262,7 @@ export function DealDetailsDrawer({
             icon={null}
             width="compact"
             title={`Delete ${shown.name}?`}
-            description={`The deal will be removed from ${pipelineName}, with its history. The client stays in your directory. This can’t be undone.`}
+            description={`The ${noun.toLowerCase()} will be removed from ${pipelineName}, with its history. The ${isCompany ? 'company stays in Companies' : 'client stays in your directory'}. This can’t be undone.`}
             confirmLabel="Delete"
             pendingLabel="Deleting…"
             onConfirm={async () => {

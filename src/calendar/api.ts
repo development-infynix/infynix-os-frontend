@@ -1,4 +1,5 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
+import type { PipelineKind } from '@/crm/types'
 import type { CrmDealHistoryPage } from '@/crm/types'
 import { api } from '@/lib/api'
 
@@ -129,6 +130,8 @@ export interface CalendarEvent {
   clientName: string | null
   pipelineId: string | null
   pipelineName: string | null
+  /** 'company' when the deal is an opportunity: the form and drawer say "Company". */
+  pipelineKind: PipelineKind | null
   failedReason: string | null
   /** Why the Owner reopened it (optional). */
   reopenReason: string | null
@@ -239,7 +242,9 @@ export const createCalendarEvent = (
 export const followupPipelinesQuery = () =>
   queryOptions({
     queryKey: [...CALENDAR_KEY, 'followup', 'pipelines'],
-    queryFn: () => api<{ items: { id: string; name: string }[]; selfOnly: boolean }>('/calendar/followup/pipelines'),
+    queryFn: () => api<{ items: { id: string; name: string; kind: PipelineKind }[]; selfOnly: boolean }>(
+        '/calendar/followup/pipelines',
+      ),
     staleTime: 60_000,
   })
 

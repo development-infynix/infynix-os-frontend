@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Contact, FileSpreadsheet, Filter, Pencil, Search, Trash2, UserPlus } from 'lucide-react'
+import { Check, Contact, Search, Trash2 } from 'lucide-react'
 import { MdKeyboardDoubleArrowRight } from 'react-icons/md'
 import { getRouteApi } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
@@ -10,7 +10,6 @@ import { Pagination } from '@/components/Pagination'
 import {
   CLIENTS_KEY,
   CLIENT_IMPORTS_KEY,
-  clientImportsQuery,
   clientQuery,
   clientsPageQuery,
   hasContact,
@@ -27,6 +26,7 @@ import { ClientImportModal } from '../components/ClientImportModal'
 import { ClientImportsPanel } from '../components/ClientImportsPanel'
 import { ClientDetailsDrawer } from '../components/ClientDetailsDrawer'
 import { ClientsEmpty } from '../components/ClientsEmpty'
+import { AddClientMenu, ImportFilterMenu, TabButton } from '../components/DirectoryTools'
 import { SearchClientsDialog } from '../components/SearchClientsDialog'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -180,12 +180,12 @@ export function ClientsPage() {
                   variant="primary"
                   onClick={() => setAddingToCrm(true)}
                   aria-haspopup="dialog"
-                  aria-label={`Add ${selected.size} selected ${selected.size === 1 ? 'client' : 'clients'} to a CRM pipeline`}
-                  title="CRM"
+                  aria-label={`Add ${selected.size} selected ${selected.size === 1 ? 'client' : 'clients'} to a pipeline`}
+                  title="Add to pipeline"
                   className="flex shrink-0 items-center whitespace-nowrap px-3.5!"
                 >
                   <span className="flex items-center gap-1 leading-none">
-                    CRM
+                    Pipeline
                     <MdKeyboardDoubleArrowRight className="hidden text-[1.15em] sm:block" aria-hidden />
                   </span>
                 </Button>
@@ -444,7 +444,7 @@ export function ClientsPage() {
         icon={null}
         width="compact"
         title={`Delete ${deleting?.name ?? 'this client'}?`}
-        description="This removes the client from the directory, along with their deals in every CRM pipeline. This can’t be undone."
+        description="This removes the client from the directory, along with their deals in every pipeline. This can’t be undone."
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         onConfirm={async () => {
@@ -464,7 +464,7 @@ export function ClientsPage() {
         icon={null}
         width="compact"
         title={`Delete ${selected.size} clients?`}
-        description="These clients are removed from the directory, along with their deals in every CRM pipeline. Import counts will be updated. This can’t be undone."
+        description="These clients are removed from the directory, along with their deals in every pipeline. Import counts will be updated. This can’t be undone."
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         onConfirm={async () => {
@@ -478,102 +478,6 @@ export function ClientsPage() {
           setConfirmBulkDelete(false)
         }}
       />
-    </div>
-  )
-}
-
-/** Filters the client list by the import that created each row. */
-function ImportFilterMenu({ value, onChange }: { value: string | null; onChange: (value: string | null) => void }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const { data: imports = [] } = useQuery({ ...clientImportsQuery(), enabled: open })
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const active = imports.find((item) => item.id === value)
-
-  return (
-    <div ref={ref} className="relative">
-      <Button
-        variant="secondary"
-        onClick={() => setOpen((current) => !current)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label="Filter clients by import"
-        title={active ? `Import: ${active.name}` : 'Filter by import'}
-        className="w-9 px-0!"
-      >
-        <Filter size={16} strokeWidth={2} aria-hidden />
-      </Button>
-      {open && (
-        <ul
-          role="listbox"
-          aria-label="Filter clients by import"
-          className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-lg bg-surface py-1 shadow-dialog"
-        >
-          <li role="presentation">
-            <button
-              type="button"
-              role="option"
-              aria-selected={!value}
-              onClick={() => {
-                onChange(null)
-                setOpen(false)
-              }}
-              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-body ${
-                value
-                  ? 'text-ink-2 hover:bg-surface-hover hover:text-ink'
-                  : 'bg-secondary-soft font-medium text-secondary-text'
-              }`}
-            >
-              <span className="flex-1">All clients</span>
-              {!value && <Check size={14} strokeWidth={2} aria-hidden />}
-            </button>
-          </li>
-          {imports.length > 0 && (
-            <li role="presentation" className="mt-1 border-t border-line pt-1">
-              <p className="px-3 pb-1 text-caption text-ink-3">Imports</p>
-              <ul>
-                {imports.map((item) => (
-                  <li key={item.id} role="presentation">
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={value === item.id}
-                      onClick={() => {
-                        onChange(item.id)
-                        setOpen(false)
-                      }}
-                      className={`flex w-full items-center gap-2 px-3 py-2 text-left text-body ${
-                        value === item.id
-                          ? 'bg-secondary-soft font-medium text-secondary-text'
-                          : 'text-ink-2 hover:bg-surface-hover hover:text-ink'
-                      }`}
-                    >
-                      <span className="flex-1 truncate">{item.name}</span>
-                      {value === item.id && <Check size={14} strokeWidth={2} aria-hidden />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          )}
-        </ul>
-      )}
     </div>
   )
 }
@@ -633,113 +537,5 @@ function ContactTile() {
     >
       <Contact size={16} strokeWidth={1.9} />
     </span>
-  )
-}
-
-interface TabButtonProps {
-  id: string
-  controls: string
-  selected: boolean
-  onSelect: () => void
-  children: ReactNode
-}
-
-/** One stop in the recessed control that switches between the two views. */
-function TabButton({ id, controls, selected, onSelect, children }: TabButtonProps) {
-  return (
-    <button
-      type="button"
-      id={id}
-      role="tab"
-      aria-selected={selected}
-      aria-controls={controls}
-      tabIndex={selected ? 0 : -1}
-      onClick={onSelect}
-      className={`flex h-8 min-w-[6rem] items-center justify-center rounded-lg px-3 text-label transition-colors ${
-        selected ? 'btn btn-primary' : 'font-medium text-ink-2 hover:bg-surface-hover hover:text-ink'
-      }`}
-    >
-      {children}
-    </button>
-  )
-}
-
-/** Add client entry points: the form now, spreadsheet import later. */
-/**
- * Add client: a menu of Form and Imports when the role has both; with only one,
- * the button opens it directly; with neither (no Add or Import clients) it's hidden.
- */
-function AddClientMenu({ onForm, onImport }: { onForm?: () => void; onImport?: () => void }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const both = Boolean(onForm && onImport)
-  if (!onForm && !onImport) return null
-
-  return (
-    <div ref={ref} className="relative">
-      <Button
-        variant="primary"
-        onClick={() => (both ? setOpen((current) => !current) : (onForm ?? onImport)?.())}
-        aria-haspopup={both ? 'menu' : 'dialog'}
-        aria-expanded={both ? open : undefined}
-        aria-label="Add client"
-        title="Add client"
-        className="w-9 px-0! sm:w-auto sm:px-3.5!"
-      >
-        <UserPlus size={16} strokeWidth={2} className="shrink-0" aria-hidden />
-        <span className="hidden sm:inline">Add client</span>
-        {both && <ChevronDown size={14} strokeWidth={2} className="hidden shrink-0 sm:inline" aria-hidden />}
-      </Button>
-      {open && both && (
-        <div
-          role="menu"
-          aria-label="Add client options"
-          className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg bg-surface py-1 shadow-dialog"
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false)
-              onForm?.()
-            }}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-body text-ink-2 hover:bg-surface-hover hover:text-ink"
-          >
-            <Pencil size={15} strokeWidth={1.9} aria-hidden />
-            Form
-          </button>
-          <div className="my-1 border-t border-line" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false)
-              onImport?.()
-            }}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-body text-ink-2 hover:bg-surface-hover hover:text-ink"
-          >
-            <FileSpreadsheet size={15} strokeWidth={1.9} aria-hidden />
-            Imports
-          </button>
-        </div>
-      )}
-    </div>
   )
 }

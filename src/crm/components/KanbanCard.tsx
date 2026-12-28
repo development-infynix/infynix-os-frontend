@@ -191,7 +191,7 @@ export function SortableKanbanCard({ disabled = false, ...props }: KanbanCardPro
       } ${isDragging ? 'opacity-40' : ''}`}
       {...attributes}
       {...listeners}
-      aria-roledescription="Deal card"
+      aria-roledescription={props.deal.kind === 'company' ? 'Opportunity card' : 'Deal card'}
     >
       <KanbanCard {...props} />
     </li>

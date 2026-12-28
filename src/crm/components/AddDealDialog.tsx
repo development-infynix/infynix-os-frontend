@@ -7,6 +7,16 @@ import { ApiError } from '@/lib/api'
 import { CLIENTS_KEY, emptyDetailRows, rowsToDetails, type CustomDetailRow } from '@/lib/clients'
 import { createCrmDeal, CRM_KEY, type CreatedCrmDeal } from '@/lib/crm'
 import { CustomDetailsEditor } from '@/clients/components/CustomDetailsEditor'
+import {
+  CompanyFields,
+  companyInput,
+  emptyCompanyDraft,
+  validateCompany,
+  type CompanyDraft,
+  type CompanyFieldErrors,
+} from '@/companies/components/CompanyFields'
+import { COMPANIES_KEY } from '@/lib/companies'
+import type { PipelineKind } from '../types'
 
 interface AddDealDialogProps {
   open: boolean
@@ -16,6 +26,8 @@ interface AddDealDialogProps {
   /** The current pipeline's first stage; the server would default to it anyway. */
   stageId?: string
   stageName: string
+  /** A Companies pipeline adds a company as an opportunity (backend docs/crm-module.md Part 7). */
+  kind?: PipelineKind
   onAdded: (deal: CreatedCrmDeal) => void
 }
 
@@ -35,8 +47,133 @@ export function AddDealDialog({
   pipelineName,
   stageId,
   stageName,
+  kind = 'client',
   onAdded,
 }: AddDealDialogProps) {
+  if (kind === 'company') {
+    return (
+      <AddOpportunityDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        pipelineId={pipelineId}
+        pipelineName={pipelineName}
+        stageId={stageId}
+        stageName={stageName}
+        onAdded={onAdded}
+      />
+    )
+  }
+  return (
+    <AddClientDealDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      pipelineId={pipelineId}
+      pipelineName={pipelineName}
+      stageId={stageId}
+      stageName={stageName}
+      onAdded={onAdded}
+    />
+  )
+}
+
+/**
+ * Adds an opportunity: the add-company form. The server reuses a company with
+ * the same website, email or phone, else creates it, with the opportunity, in one transaction.
+ */
+function AddOpportunityDialog({
+  open,
+  onOpenChange,
+  pipelineId,
+  pipelineName,
+  stageId,
+  stageName,
+  onAdded,
+}: Omit<AddDealDialogProps, 'kind'>) {
+  const queryClient = useQueryClient()
+  const [draft, setDraft] = useState<CompanyDraft>(emptyCompanyDraft)
+  const [errors, setErrors] = useState<CompanyFieldErrors>({})
+  const [serverError, setServerError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  function close() {
+    setDraft(emptyCompanyDraft())
+    setErrors({})
+    setServerError(null)
+    onOpenChange(false)
+  }
+
+  async function save() {
+    const next = validateCompany(draft)
+    setErrors(next)
+    if (Object.keys(next).length) return
+    setSaving(true)
+    setServerError(null)
+    try {
+      const deal = await createCrmDeal({ pipelineId, stageId, ...companyInput(draft) })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: CRM_KEY }),
+        queryClient.invalidateQueries({ queryKey: COMPANIES_KEY }),
+      ])
+      onAdded(deal)
+      close()
+    } catch (caught) {
+      setServerError(
+        caught instanceof ApiError && caught.status !== 500 ? caught.message : 'Couldn’t add this opportunity. Try again.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(next) => (next ? onOpenChange(true) : close())}
+      busy={saving}
+      title="Add an opportunity"
+      description={`Adds a company to ${pipelineName} › ${stageName}.`}
+    >
+      <form
+        noValidate
+        className="flex max-h-[min(64vh,32rem)] flex-col overflow-hidden"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save()
+        }}
+      >
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-4">
+          <FormError message={serverError} />
+          <CompanyFields
+            idPrefix="add-opportunity"
+            draft={draft}
+            onChange={setDraft}
+            errors={errors}
+            disabled={saving}
+            autoFocus
+          />
+        </div>
+        <ModalFooter>
+          <Button variant="secondary" onClick={close} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" loading={saving}>
+            {saving ? 'Adding…' : 'Add opportunity'}
+          </Button>
+        </ModalFooter>
+      </form>
+    </Modal>
+  )
+}
+
+function AddClientDealDialog({
+  open,
+  onOpenChange,
+  pipelineId,
+  pipelineName,
+  stageId,
+  stageName,
+  onAdded,
+}: Omit<AddDealDialogProps, 'kind'>) {
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')

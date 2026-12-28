@@ -1,6 +1,8 @@
 import { Button } from '@/components/Button'
 import { FormError } from '@/components/FormField'
 import { SuccessState } from '@/components/SuccessState'
+import { dealNoun, subjectNoun } from '@/lib/crm'
+import type { PipelineKind } from '../types'
 import type { AddToPipelineRun } from '../useAddToPipeline'
 
 const number = new Intl.NumberFormat()
@@ -10,9 +12,12 @@ export function AddToPipelineProgress({
   run,
   where,
   onDone,
+  kind = 'client',
 }: {
   run: AddToPipelineRun
   where: string
+  /** Companies become opportunities; clients become deals. */
+  kind?: PipelineKind
   /** Shows a primary Done button under the success panel. */
   onDone?: () => void
 }) {
@@ -31,14 +36,14 @@ export function AddToPipelineProgress({
         }
       >
         <p>
-          {number.format(tally.added)} {tally.added === 1 ? 'deal' : 'deals'} in {where}
+          {number.format(tally.added)} {dealNoun(kind, { plural: tally.added !== 1, lower: true })} in {where}
         </p>
         {tally.alreadyInPipeline > 0 && <p>{number.format(tally.alreadyInPipeline)} already in this pipeline (skipped)</p>}
         {tally.notFound > 0 && <p>{number.format(tally.notFound)} no longer in your directory (skipped)</p>}
       </SuccessState>
     )
   }
-  const label = phase === 'running' ? 'Adding clients…' : 'Stopped'
+  const label = phase === 'running' ? `Adding ${subjectNoun(kind, true)}…` : 'Stopped'
   return (
     <div className="pb-1">
       <div className="flex items-center justify-between text-label text-ink-2">
@@ -49,7 +54,7 @@ export function AddToPipelineProgress({
       </div>
       <div
         role="progressbar"
-        aria-label="Progress adding clients to the pipeline"
+        aria-label={`Progress adding ${subjectNoun(kind, true)} to the pipeline`}
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}

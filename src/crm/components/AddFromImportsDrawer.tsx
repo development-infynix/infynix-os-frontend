@@ -2,6 +2,8 @@ import { X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/Button'
 import { ImportsList } from '@/clients/components/ImportsList'
+import { dealNoun } from '@/lib/crm'
+import { importSubject } from '@/lib/imports'
 import type { CrmPipeline } from '../types'
 import { useAddToPipeline } from '../useAddToPipeline'
 import { AddToPipelineProgress } from './AddToPipelineProgress'
@@ -30,7 +32,10 @@ export function AddFromImportsDrawer({ open, onOpenChange, pipeline }: AddFromIm
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   /** Bumped on every opening, so the imports list fetches fresh from the server. */
   const [session, setSession] = useState(0)
-  const run = useAddToPipeline({ origin: 'import' })
+  // An Opportunities pipeline takes company imports; the others client imports.
+  const subject = importSubject(pipeline.kind)
+  const { one, many } = subject
+  const run = useAddToPipeline({ origin: 'import', kind: subject.kind })
 
   // Start over each time the drawer opens.
   const [wasOpen, setWasOpen] = useState(open)
@@ -102,12 +107,12 @@ export function AddFromImportsDrawer({ open, onOpenChange, pipeline }: AddFromIm
         <div className="flex items-start gap-2 border-b border-line px-4 py-3.5">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="truncate text-title font-semibold tracking-title">
-              Add deals from an import
+              Add {dealNoun(pipeline.kind, { plural: true, lower: true })} from an import
             </h2>
             <p id={descriptionId} className="mt-0.5 text-label text-ink-3">
               {choosing
-                ? `Every client in the imports you tick becomes a deal in ${pipeline.name}.`
-                : `Adding ${number.format(count)} ${count === 1 ? 'client' : 'clients'} to ${where}.`}
+                ? `Every ${one} in the imports you tick becomes ${pipeline.kind === 'company' ? 'an opportunity' : 'a deal'} in ${pipeline.name}.`
+                : `Adding ${number.format(count)} ${count === 1 ? one : many} to ${where}.`}
             </p>
           </div>
           <button
@@ -129,18 +134,25 @@ export function AddFromImportsDrawer({ open, onOpenChange, pipeline }: AddFromIm
                   <p className="text-label font-medium text-ink-2">Imports</p>
                   <p className="text-caption text-ink-3 tabular-nums" aria-live="polite">
                     {selected.size
-                      ? `${number.format(selected.size)} ${selected.size === 1 ? 'client' : 'clients'} selected`
+                      ? `${number.format(selected.size)} ${selected.size === 1 ? one : many} selected`
                       : 'Tick the imports to add'}
                   </p>
                 </div>
                 <div className="-mx-2 mt-1.5">
-                  <ImportsList active={open} session={session} selected={selected} onAdd={add} onRemove={remove} />
+                  <ImportsList
+                    active={open}
+                    session={session}
+                    selected={selected}
+                    onAdd={add}
+                    onRemove={remove}
+                    subject={subject}
+                  />
                 </div>
               </div>
               <StagePicker stages={pipeline.stages} value={stage?.id ?? null} onChange={setStageId} />
             </div>
           ) : (
-            <AddToPipelineProgress run={run} where={where} onDone={close} />
+            <AddToPipelineProgress run={run} where={where} kind={pipeline.kind} onDone={close} />
           )}
         </div>
 

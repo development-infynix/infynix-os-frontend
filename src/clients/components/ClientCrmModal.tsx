@@ -3,17 +3,20 @@ import { useState } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
 import { Modal, ModalFooter } from '@/components/Modal'
-import { crmPipelinesQuery } from '@/lib/crm'
+import { crmPipelinesQuery, subjectNoun } from '@/lib/crm'
 import { AddToPipelineProgress } from '@/crm/components/AddToPipelineProgress'
+import { NoPipelineIllustration } from '@/crm/components/NoPipelineIllustration'
 import { PipelineOption } from '@/crm/components/PipelineOption'
 import { useAddToPipeline } from '@/crm/useAddToPipeline'
-import type { CrmPipeline } from '@/crm/types'
+import type { CrmPipeline, PipelineKind } from '@/crm/types'
 
 interface ClientCrmModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The selected clients, in selection order. */
+  /** The selected clients (or companies, with `kind` company), in selection order. */
   clientIds: string[]
+  /** Companies go into Companies pipelines as opportunities; only those pipelines are offered. */
+  kind?: PipelineKind
   /** Called once the run finishes (all chunks sent), so the page can clear its selection. */
   onDone: () => void
 }
@@ -25,12 +28,15 @@ const number = new Intl.NumberFormat()
  * the selected clients in chunks of 500 with a progress bar. A failed chunk
  * can be retried; the chunks before it stay added.
  */
-export function ClientCrmModal({ open, onOpenChange, clientIds, onDone }: ClientCrmModalProps) {
+export function ClientCrmModal({ open, onOpenChange, clientIds, onDone, kind = 'client' }: ClientCrmModalProps) {
   const pipelinesQuery = useQuery({ ...crmPipelinesQuery(), enabled: open })
-  const pipelines = pipelinesQuery.data ?? []
+  const pipelines = (pipelinesQuery.data ?? []).filter((item) => item.kind === kind)
   const [pipelineId, setPipelineId] = useState<string | null>(null)
   const [stageId, setStageId] = useState<string | null>(null)
-  const run = useAddToPipeline({ onDone })
+  const run = useAddToPipeline({ onDone, origin: kind === 'company' ? 'companies' : 'clients' })
+  const one = subjectNoun(kind)
+  const many = subjectNoun(kind, true)
+  const becomes = kind === 'company' ? 'an opportunity' : 'a deal'
 
   // Start over each time the modal opens.
   const [wasOpen, setWasOpen] = useState(open)
@@ -71,8 +77,10 @@ export function ClientCrmModal({ open, onOpenChange, clientIds, onDone }: Client
       title="Add to a pipeline"
       description={
         choosing
-          ? `${count} selected ${clientIds.length === 1 ? 'client becomes a deal' : 'clients become deals'} in the pipeline you choose.`
-          : `Adding ${count} ${total === 1 ? 'client' : 'clients'} to ${where}.`
+          ? clientIds.length === 1
+            ? `The selected ${one} becomes ${becomes} in the pipeline you choose.`
+            : `${count} selected ${many} become ${kind === 'company' ? 'opportunities' : 'deals'} in the pipeline you choose.`
+          : `Adding ${count} ${total === 1 ? one : many} to ${where}.`
       }
     >
       <div className="flex flex-col">
@@ -90,9 +98,15 @@ export function ClientCrmModal({ open, onOpenChange, clientIds, onDone }: Client
                 </Button>
               </div>
             ) : pipelines.length === 0 ? (
-              <p className="py-6 text-center text-label text-ink-2">
-                You aren’t on any pipeline yet. Ask an owner or manager to give you access to one.
-              </p>
+              <div className="px-4 pt-2 pb-5 text-center">
+                <NoPipelineIllustration kind={kind} />
+                <h3 className="mt-3 text-body font-semibold text-ink">
+                  {(pipelinesQuery.data ?? []).length
+                    ? `No ${kind === 'company' ? 'Opportunities' : 'Clients'} pipeline`
+                    : 'No pipelines yet'}
+                </h3>
+                <p className="mt-1 text-label text-ink-3">Ask an owner or manager for one.</p>
+              </div>
             ) : (
               <div role="radiogroup" aria-label="Pipeline" className="flex flex-col gap-3 pb-1">
                 {pipelines.map((item) => (
@@ -108,7 +122,7 @@ export function ClientCrmModal({ open, onOpenChange, clientIds, onDone }: Client
               </div>
             )
           ) : (
-            <AddToPipelineProgress run={run} where={where} onDone={() => onOpenChange(false)} />
+            <AddToPipelineProgress run={run} where={where} kind={kind} onDone={() => onOpenChange(false)} />
           )}
         </div>
 

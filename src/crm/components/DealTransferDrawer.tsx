@@ -8,13 +8,16 @@ import { ApiError } from '@/lib/api'
 import {
   CRM_KEY,
   crmAssignmentQuery,
+  dealNoun,
   fetchCrmDealIds,
   TRANSFER_CHUNK,
   transferCrmDeals,
   type AssignmentOverview,
   type TransferChunkResult,
+  subjectNoun,
 } from '@/lib/crm'
 import type { CrmPipeline } from '../types'
+import { NoPipelineIllustration } from './NoPipelineIllustration'
 import { PipelineOption } from './PipelineOption'
 
 const STEPS = ['Stages', 'Destination'] as const
@@ -107,7 +110,8 @@ export function DealTransferDrawer({
   }, [open])
 
   const running = phase === 'running'
-  const destinations = pipelines.filter((p) => p.id !== pipeline.id)
+  // Deals only go to pipelines of the same type: client deals to Clients pipelines, opportunities to Companies ones.
+  const destinations = pipelines.filter((p) => p.id !== pipeline.id && p.kind === pipeline.kind)
   const target = destinations.find((p) => p.id === targetId) ?? null
   const landing = target?.stages.find((s) => s.id === targetStageId) ?? target?.stages[0] ?? null
   const selectedCount = fromSelection
@@ -186,7 +190,9 @@ export function DealTransferDrawer({
   const canNext = step === 1 ? stageIds.size > 0 : Boolean(target && landing)
   const moving = action === 'move'
   const verb = moving ? 'Move' : 'Add'
-  const plural = (n: number) => `${number.format(n)} deal${n === 1 ? '' : 's'}`
+  // Opportunities in an Opportunities pipeline, deals elsewhere.
+  const deals = dealNoun(pipeline.kind, { plural: true, lower: true })
+  const plural = (n: number) => `${number.format(n)} ${dealNoun(pipeline.kind, { plural: n !== 1, lower: true })}`
 
   return (
     <dialog
@@ -272,7 +278,7 @@ export function DealTransferDrawer({
                 <span className={`font-medium ${phase === 'failed' ? 'text-danger' : 'text-ink'}`}>
                   {phase === 'failed'
                     ? `Stopped after ${plural(result.done)}`
-                    : `${moving ? 'Moving' : 'Adding'} ${number.format(progress.done)} of ${number.format(progress.total)} deals…`}
+                    : `${moving ? 'Moving' : 'Adding'} ${number.format(progress.done)} of ${number.format(progress.total)} ${deals}…`}
                 </span>
                 <span className="text-ink-3 tabular-nums">
                   {progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%
@@ -331,7 +337,7 @@ export function DealTransferDrawer({
                         <span className="w-5 shrink-0 text-right text-label text-ink-3 tabular-nums">{index + 1}</span>
                         <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">{stage.name}</span>
                         <span className="shrink-0 text-label text-ink-3 tabular-nums">
-                          {count ? `${number.format(count)} deal${count === 1 ? '' : 's'}` : 'Empty'}
+                          {count ? plural(count) : 'Empty'}
                         </span>
                       </button>
                     </li>
@@ -340,15 +346,24 @@ export function DealTransferDrawer({
               </ul>
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-1 flex-col gap-3">
               <p className="px-1 text-label font-medium text-ink-2">Destination</p>
-              <p className="px-1 text-label text-ink-3">
-                {moving
-                  ? `The deals leave ${pipeline.name} and go to the pipeline you choose.`
-                  : `The deals stay in ${pipeline.name}; new deals for the same clients go to the pipeline you choose.`}
-              </p>
+              {destinations.length > 0 && (
+                <p className="px-1 text-label text-ink-3">
+                  {moving
+                    ? `The ${deals} leave ${pipeline.name} and go to the pipeline you choose.`
+                    : `The ${deals} stay in ${pipeline.name}; new ${deals} for the same ${subjectNoun(pipeline.kind, true)} go to the pipeline you choose.`}
+                </p>
+              )}
               {destinations.length === 0 ? (
-                <p className="py-6 text-center text-label text-ink-3">There’s no other pipeline yet.</p>
+                // Centred in the drawer's remaining height, under the Destination label.
+                <div className="my-auto px-4 pb-10 text-center">
+                  <NoPipelineIllustration kind={pipeline.kind} />
+                  <h3 className="mt-3 text-body font-semibold text-ink">
+                    No other {pipeline.kind === 'company' ? 'Opportunities' : 'Clients'} pipeline
+                  </h3>
+                  <p className="mt-1 text-label text-ink-3">Create one to {moving ? 'move' : 'add'} these {deals} to.</p>
+                </div>
               ) : (
                 <div role="radiogroup" aria-label="Target pipeline" className="flex flex-col gap-3">
                   {destinations.map((p) => (

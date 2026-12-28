@@ -3,19 +3,22 @@ import { Check, FileSpreadsheet, Loader2, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
-import { clientImportIdsQuery, clientImportsSearchQuery } from '@/lib/clients'
+import { CLIENT_IMPORTS, type ImportSubject } from '@/lib/imports'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
 
 const number = new Intl.NumberFormat()
 
-/** Whole imports: ticking one adds every client it brought in, across all pages. */
+/** Whole imports: ticking one adds every record it brought in, across all pages. */
 export function ImportsList({
   active,
   session,
   selected,
   onAdd,
   onRemove,
+  subject = CLIENT_IMPORTS,
 }: {
+  /** Clients (default) or companies. */
+  subject?: ImportSubject
   /** Folded open: only then are the imports loaded. */
   active: boolean
   /** Changes on every opening: a fresh server fetch from page 1. */
@@ -28,8 +31,8 @@ export function ImportsList({
   const [q, setQ] = useState('')
   const term = q.trim()
   const debounced = useDebouncedValue(term, 250)
-  // Searched and paged on the server; only imports that still have clients.
-  const imports = useInfiniteQuery({ ...clientImportsSearchQuery(debounced, session), enabled: active })
+  // Searched and paged on the server; only imports that still have records.
+  const imports = useInfiniteQuery({ ...subject.importsSearchQuery(debounced, session), enabled: active })
   const withClients = imports.data?.pages.flatMap((page) => page.items) ?? []
   const total = imports.data?.pages[0]?.total ?? 0
   /** Ids already fetched per import, so its tick can show and a second click can untick it. */
@@ -43,7 +46,7 @@ export function ImportsList({
     if (!ids) {
       setLoadingId(importId)
       try {
-        ids = await queryClient.fetchQuery(clientImportIdsQuery(importId))
+        ids = await queryClient.fetchQuery(subject.importIdsQuery(importId))
         setIdsByImport((current) => ({ ...current, [importId]: ids! }))
       } catch {
         setFailedId(importId)
@@ -90,7 +93,7 @@ export function ImportsList({
           </div>
         ) : withClients.length === 0 ? (
           <p className="px-3 py-4 text-center text-caption text-ink-3">
-            {debounced ? `No import matches “${debounced}”.` : 'No imports with clients yet.'}
+            {debounced ? `No import matches “${debounced}”.` : `No imports with ${subject.many} yet.`}
           </p>
         ) : (
           <>
@@ -120,8 +123,8 @@ export function ImportsList({
                       <span className="block truncate text-label font-medium text-ink">{item.name}</span>
                       <span className="block text-caption text-ink-3 tabular-nums">
                         {failedId === item.id
-                          ? 'Couldn’t load its clients. Try again.'
-                          : `${number.format(item.createdCount)} ${item.createdCount === 1 ? 'client' : 'clients'}`}
+                          ? `Couldn’t load its ${subject.many}. Try again.`
+                          : `${number.format(item.createdCount)} ${item.createdCount === 1 ? subject.one : subject.many}`}
                       </span>
                     </span>
                   </button>

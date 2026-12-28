@@ -4,13 +4,15 @@ import { useState } from 'react'
 import { Loader } from '@/components/Loader'
 import { Modal } from '@/components/Modal'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
-import { crmDealSearchQuery } from '@/lib/crm'
-import type { CrmDeal, CrmStage } from '../types'
+import { crmDealSearchQuery, dealNoun } from '@/lib/crm'
+import type { CrmDeal, CrmStage, PipelineKind } from '../types'
 
 interface SearchDealsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   pipelineId: string
+  /** Companies pipelines hold opportunities. */
+  kind?: PipelineKind
   stages: CrmStage[]
   /** Opens the deal's details. */
   onPick: (deal: CrmDeal) => void
@@ -21,7 +23,9 @@ interface SearchDealsDialogProps {
  * search runs on the server (debounced) and only ever covers this pipeline's
  * deals, not the whole client directory.
  */
-export function SearchDealsDialog({ open, onOpenChange, pipelineId, stages, onPick }: SearchDealsDialogProps) {
+export function SearchDealsDialog({ open, onOpenChange, pipelineId, kind = 'client', stages, onPick }: SearchDealsDialogProps) {
+  const plural = dealNoun(kind, { plural: true, lower: true })
+  const one = dealNoun(kind, { lower: true })
   const [q, setQ] = useState('')
   const term = q.trim()
   const debounced = useDebouncedValue(term, 250)
@@ -39,7 +43,7 @@ export function SearchDealsDialog({ open, onOpenChange, pipelineId, stages, onPi
   const stageName = (id: string) => stages.find((stage) => stage.id === id)?.name ?? 'Stage'
 
   return (
-    <Modal open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())} title="Search deals">
+    <Modal open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())} title={`Search ${plural}`}>
       <div className="px-5 pt-4 pb-5">
         <label className="relative block">
           <span className="sr-only">Name, email or phone</span>
@@ -67,10 +71,10 @@ export function SearchDealsDialog({ open, onOpenChange, pipelineId, stages, onPi
             <p className="py-6 text-center text-label text-danger">Couldn’t search. Check your connection.</p>
           ) : (search.isFetching || term !== debounced) && results.length === 0 ? (
             <div className="grid place-items-center py-6">
-              <Loader label="Searching deals" />
+              <Loader label={`Searching ${plural}`} />
             </div>
           ) : results.length === 0 ? (
-            <p className="py-6 text-center text-label text-ink-3">No deal matches “{term}”.</p>
+            <p className="py-6 text-center text-label text-ink-3">No {one} matches “{term}”.</p>
           ) : (
             <ul className="flex flex-col">
               {results.map((deal) => (

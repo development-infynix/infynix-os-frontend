@@ -1,5 +1,13 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
-import type { AssignmentRule, BoardColumns, CrmDeal, CrmDealHistoryPage, CrmPipeline, CrmStage } from '@/crm/types'
+import type {
+  AssignmentRule,
+  BoardColumns,
+  CrmDeal,
+  CrmDealHistoryPage,
+  CrmPipeline,
+  CrmStage,
+  PipelineKind,
+} from '@/crm/types'
 import { ApiError, api } from './api'
 
 /** Every CRM query starts with this key: invalidate it after a change. */
@@ -128,6 +136,8 @@ export const crmDealSearchQuery = (pipelineId: string, q: string) =>
 
 export interface CreatePipelineInput {
   name: string
+  /** Who the deals are for: clients (default) or companies. */
+  kind?: PipelineKind
   /** The wizard's stages, left to right. Omit to use the backend's default Sales board. */
   stages?: string[]
   /** Pipeline access: people with the CRM menu who may see and work in it. */
@@ -156,9 +166,14 @@ export interface CreateDealInput {
   /** Defaults to the pipeline's first stage. */
   stageId?: string
   clientId?: string
+  /** An existing company, in a Companies pipeline. */
+  companyId?: string
+  /** A new client's (or, in a Companies pipeline, a new company's) fields. */
   name?: string
   email?: string | null
   phone?: string | null
+  /** A new company's website. */
+  website?: string | null
   customDetails?: Record<string, unknown>
 }
 
@@ -180,6 +195,20 @@ export const moveCrmDeal = (id: string, stageId: string, position: number) =>
     method: 'PATCH',
     body: JSON.stringify({ stageId, position }),
   })
+
+/** Changes a pipeline's type; the server refuses it once the pipeline has deals. */
+export const setCrmPipelineKind = (id: string, kind: PipelineKind) =>
+  api<CrmPipeline>(`/crm/pipelines/${id}`, { method: 'PATCH', body: JSON.stringify({ kind }) })
+
+/** "Deal" in a Clients pipeline, "Opportunity" in a Companies pipeline (lowercase with `lower`). */
+export function dealNoun(kind: PipelineKind | undefined, { plural = false, lower = false } = {}): string {
+  const word = kind === 'company' ? (plural ? 'Opportunities' : 'Opportunity') : plural ? 'Deals' : 'Deal'
+  return lower ? word.toLowerCase() : word
+}
+
+/** "client" or "company": who a pipeline's deals are for. */
+export const subjectNoun = (kind: PipelineKind | undefined, plural = false) =>
+  kind === 'company' ? (plural ? 'companies' : 'company') : plural ? 'clients' : 'client'
 
 export const renameCrmPipeline = (id: string, name: string) =>
   api<CrmPipeline>(`/crm/pipelines/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
@@ -401,8 +430,11 @@ export interface AddCrmDealsResult {
 export const addCrmDeals = (input: {
   pipelineId: string
   stageId?: string
-  clientIds: string[]
-  origin?: 'clients' | 'import'
+  /** Clients for a Clients pipeline… */
+  clientIds?: string[]
+  /** …or companies for a Companies pipeline. */
+  companyIds?: string[]
+  origin?: 'clients' | 'companies' | 'import'
 }) =>
   api<AddCrmDealsResult>('/crm/deals/bulk', { method: 'POST', body: JSON.stringify(input) })
 

@@ -23,7 +23,7 @@ interface PipelineAccessPickerProps {
 
 /**
  * Step 3 of the create-pipeline wizard: who may see and work in the new
- * pipeline. Lists everyone with the CRM menu (owners see every pipeline, so
+ * pipeline. Lists everyone with the Pipeline menu (owners see every pipeline, so
  * they aren't listed); all of them start ticked.
  */
 export function PipelineAccessPicker({
@@ -66,7 +66,7 @@ export function PipelineAccessPicker({
           </div>
         ) : failed ? (
           <div className="px-4 py-6 text-center">
-            <p className="text-label text-ink-2">Couldn’t load the people with CRM access.</p>
+            <p className="text-label text-ink-2">Couldn’t load the people with Pipeline access.</p>
             <Button size="sm" variant="secondary" className="mt-3" onClick={onRetry}>
               Try again
             </Button>
@@ -77,12 +77,12 @@ export function PipelineAccessPicker({
             <p className="mt-4 text-body font-semibold text-ink">No one to give access to yet</p>
             <p className="mx-auto mt-1 max-w-[34ch] text-label text-ink-2">
               {canManagePermissions
-                ? 'Only people with the CRM menu can be added to a pipeline. Give it to your team in their permissions.'
-                : 'Only people with the CRM menu can be added to a pipeline. Ask the owner to give it to your team.'}
+                ? 'Only people with the Pipeline menu can be added to a pipeline. Give it to your team in their permissions.'
+                : 'Only people with the Pipeline menu can be added to a pipeline. Ask the owner to give it to your team.'}
             </p>
             {canManagePermissions && (
               <Link to="/admin/users" className="btn btn-secondary mt-4 h-8 px-3 text-label">
-                Manage CRM access
+                Manage Pipeline access
               </Link>
             )}
           </div>
@@ -97,7 +97,7 @@ export function PipelineAccessPicker({
               />
               <span className="text-label font-medium text-ink">Select all</span>
             </label>
-            <ul aria-label="People with CRM access" className="max-h-80 overflow-y-auto">
+            <ul aria-label="People with Pipeline access" className="max-h-80 overflow-y-auto">
               {list.map((user) => {
                 const checked = !excluded.has(user.id)
                 return (
