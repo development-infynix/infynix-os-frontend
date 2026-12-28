@@ -9,6 +9,8 @@ export interface Company {
   /** The website's host, worked out by the server ("acme.com"). */
   domain: string | null
   email: string | null
+  /** The person to talk to; `phone` is their number. */
+  contactName: string
   phone: string | null
   customDetails: Record<string, string | number | boolean | null>
   /** The import that created it; null when added by hand. */
@@ -19,6 +21,7 @@ export interface Company {
 
 export interface CompanyInput {
   name: string
+  contactName: string
   website?: string | null
   email?: string | null
   phone?: string | null

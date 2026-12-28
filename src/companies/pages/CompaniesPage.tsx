@@ -296,9 +296,13 @@ export function CompaniesPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-ink">{company.name}</p>
-                      <p className="truncate text-caption text-ink-3">
-                        {websiteLabel(company) || company.email || company.phone || 'No contact details'}
+                      <p className="truncate text-caption text-ink-2">
+                        {company.contactName}
+                        {company.phone && <span className="text-ink-3"> · {company.phone}</span>}
                       </p>
+                      {(websiteLabel(company) || company.email) && (
+                        <p className="truncate text-caption text-ink-3">{websiteLabel(company) || company.email}</p>
+                      )}
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3 text-label text-ink-2">
@@ -329,17 +333,17 @@ export function CompaniesPage() {
                         <span className="sr-only">Select</span>
                       </th>
                     )}
-                    <th scope="col" className="w-[21%] px-4 py-2.5 font-medium">
+                    <th scope="col" className="w-[20%] px-4 py-2.5 font-medium">
                       Name
                     </th>
-                    <th scope="col" className="w-[17%] px-4 py-2.5 font-medium">
+                    <th scope="col" className="w-[19%] px-4 py-2.5 font-medium">
+                      Contact
+                    </th>
+                    <th scope="col" className="w-[16%] px-4 py-2.5 font-medium">
                       Website
                     </th>
-                    <th scope="col" className="w-[20%] px-4 py-2.5 font-medium">
+                    <th scope="col" className="w-[18%] px-4 py-2.5 font-medium">
                       Email
-                    </th>
-                    <th scope="col" className="w-[14%] px-4 py-2.5 font-medium">
-                      Phone
                     </th>
                     <th scope="col" className="w-[11%] px-4 py-2.5 font-medium whitespace-nowrap">
                       Added
@@ -365,6 +369,13 @@ export function CompaniesPage() {
                       <td className="max-w-0 px-4 py-3">
                         <p className="truncate font-medium text-ink">{company.name}</p>
                       </td>
+                      {/* The contact person, with their phone under the name. */}
+                      <td className="max-w-0 px-4 py-3">
+                        <p className="truncate text-ink-2">{company.contactName}</p>
+                        {company.phone && (
+                          <p className="truncate text-caption text-ink-3 tabular-nums">{company.phone}</p>
+                        )}
+                      </td>
                       <td className="max-w-0 px-4 py-3">
                         <p className="truncate text-ink-2" title={company.website ?? undefined}>
                           {websiteLabel(company) || <span className="text-ink-3">—</span>}
@@ -374,9 +385,6 @@ export function CompaniesPage() {
                         <p className="truncate text-ink-2" title={company.email ?? undefined}>
                           {company.email ?? <span className="text-ink-3">—</span>}
                         </p>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-ink-2">
-                        {company.phone ?? <span className="text-ink-3">—</span>}
                       </td>
                       <td className="px-4 py-3 text-label whitespace-nowrap text-ink-2 tabular-nums">
                         {addedOn(company.createdAt)}
@@ -562,7 +570,7 @@ function CompaniesEmpty({ searching, onAdd }: { searching: boolean; onAdd?: () =
         </h2>
         <p className="mx-auto mt-1.5 max-w-[38ch] text-body text-ink-2">
           {searching
-            ? 'No company matches that search. Try another name, website, email or phone.'
+            ? 'No company matches that search. Try another name, contact, website, email or phone.'
             : 'Add the businesses you sell to. Their opportunities go in Companies pipelines.'}
         </p>
       </div>

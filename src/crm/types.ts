@@ -41,6 +41,8 @@ export interface CrmDeal {
   email: string | null
   /** The company's website; null for client deals. */
   website: string | null
+  /** The company's contact person (the phone is theirs); null for client deals. */
+  contactName: string | null
   customDetails: Record<string, unknown>
   /** ISO timestamp. */
   addedAt: string
@@ -118,6 +120,7 @@ export interface CrmDealLog {
     cleared?: boolean
     changes?: {
       name?: { from: string | null; to: string | null }
+      contactName?: { from: string | null; to: string | null }
       email?: { from: string | null; to: string | null }
       phone?: { from: string | null; to: string | null }
       website?: { from: string | null; to: string | null }

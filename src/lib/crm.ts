@@ -174,6 +174,8 @@ export interface CreateDealInput {
   phone?: string | null
   /** A new company's website. */
   website?: string | null
+  /** A new company's contact person (required for a new company). */
+  contactName?: string
   customDetails?: Record<string, unknown>
 }
 

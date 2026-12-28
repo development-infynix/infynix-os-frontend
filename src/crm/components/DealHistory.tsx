@@ -390,9 +390,17 @@ function describe(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?:
     case 'client_edited':
     case 'company_edited': {
       const c = d.changes ?? {}
-      const rows = (['name', 'website', 'email', 'phone'] as const).flatMap((key) => {
+      const isCompany = log.action === 'company_edited'
+      const labels = {
+        name: 'Name',
+        contactName: 'Contact person',
+        website: 'Website',
+        email: 'Email',
+        phone: isCompany ? 'Contact phone' : 'Phone',
+      } as const
+      const rows = (['name', 'contactName', 'website', 'email', 'phone'] as const).flatMap((key) => {
         const change = c[key]
-        return change ? [{ key, ...change }] : []
+        return change ? [{ key, label: labels[key], ...change }] : []
       })
       return {
         icon: PencilLine,
@@ -401,7 +409,7 @@ function describe(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?:
           <ul className="mt-1.5 flex flex-col gap-0.5 rounded-lg bg-canvas px-3 py-2 text-label text-ink-2">
             {rows.map((row) => (
               <li key={row.key} className="break-words">
-                <span className="capitalize text-ink-3">{row.key}:</span> {row.from || <em>empty</em>} →{' '}
+                <span className="text-ink-3">{row.label}:</span> {row.from || <em>empty</em>} →{' '}
                 <span className="text-ink">{row.to || <em>empty</em>}</span>
               </li>
             ))}

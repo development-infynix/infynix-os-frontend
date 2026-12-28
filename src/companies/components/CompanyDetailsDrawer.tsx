@@ -73,6 +73,7 @@ export function CompanyDetailsDrawer({ company, onClose }: CompanyDetailsDrawerP
     if (!company) return
     setDraft({
       name: company.name,
+      contactName: company.contactName,
       website: company.website ?? '',
       email: company.email ?? '',
       phone: company.phone ?? '',
@@ -180,6 +181,10 @@ export function CompanyDetailsDrawer({ company, onClose }: CompanyDetailsDrawerP
                 <div className="flex-1 overflow-y-auto bg-canvas px-4 py-4">
                   <Panel title="Company">
                     <Detail label="Name">{company.name}</Detail>
+                    <Detail label="Contact person">{company.contactName}</Detail>
+                    <Detail label="Contact phone">
+                      {company.phone ? <span>{company.phone}</span> : <Muted>Not provided</Muted>}
+                    </Detail>
                     <Detail label="Website">
                       {company.website ? (
                         <a
@@ -197,9 +202,6 @@ export function CompanyDetailsDrawer({ company, onClose }: CompanyDetailsDrawerP
                     </Detail>
                     <Detail label="Email">
                       {company.email ? <span className="break-all">{company.email}</span> : <Muted>Not provided</Muted>}
-                    </Detail>
-                    <Detail label="Phone">
-                      {company.phone ? <span>{company.phone}</span> : <Muted>Not provided</Muted>}
                     </Detail>
                     <Detail label="Added">
                       <span className="tabular-nums">{dateFormat.format(new Date(company.createdAt))}</span>

@@ -9,6 +9,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value'
 /** What the company form edits. */
 export interface CompanyDraft {
   name: string
+  contactName: string
   website: string
   email: string
   phone: string
@@ -17,12 +18,14 @@ export interface CompanyDraft {
 
 export interface CompanyFieldErrors {
   name?: string
+  contactName?: string
   website?: string
   email?: string
 }
 
 export const emptyCompanyDraft = (): CompanyDraft => ({
   name: '',
+  contactName: '',
   website: '',
   email: '',
   phone: '',
@@ -32,10 +35,11 @@ export const emptyCompanyDraft = (): CompanyDraft => ({
 /** "acme.com", "www.acme.com", "https://acme.com/about": a host with a dot. Same rule as the server. */
 const WEBSITE_RE = /^([a-z][a-z0-9+.-]*:\/\/)?[^\s/?#:]+\.[^\s/?#:]+(:\d+)?([/?#]\S*)?$/i
 
-/** Checks the form; an empty object means it can be saved. Only the name is required. */
+/** Checks the form; an empty object means it can be saved. The name and contact person are required. */
 export function validateCompany(draft: CompanyDraft): CompanyFieldErrors {
   const errors: CompanyFieldErrors = {}
   if (!draft.name.trim()) errors.name = 'Enter the company’s name'
+  if (!draft.contactName.trim()) errors.contactName = 'Enter the contact person'
   if (draft.website.trim() && !WEBSITE_RE.test(draft.website.trim())) errors.website = 'Enter a website like acme.com'
   if (draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim())) {
     errors.email = 'Enter a valid email, like hello@acme.com'
@@ -46,6 +50,7 @@ export function validateCompany(draft: CompanyDraft): CompanyFieldErrors {
 /** The request body: blank optional fields go as null. */
 export const companyInput = (draft: CompanyDraft): CompanyInput => ({
   name: draft.name.trim(),
+  contactName: draft.contactName.trim(),
   website: draft.website.trim() || null,
   email: draft.email.trim() || null,
   phone: draft.phone.trim() || null,
@@ -64,7 +69,7 @@ interface CompanyFieldsProps {
 }
 
 /**
- * Name, website, email, phone and custom details. A name another company
+ * Name, contact person and their phone, website, email and custom details. A name another company
  * already has only shows a note (branches and different firms can share
  * one); the same website, email or phone is refused by the server.
  */
@@ -111,6 +116,30 @@ export function CompanyFields({
           </p>
         )}
       </FormField>
+      <FormField label="Contact person" htmlFor={`${idPrefix}-contact`} error={errors.contactName}>
+        <input
+          id={`${idPrefix}-contact`}
+          autoComplete="name"
+          placeholder="Who you talk to there"
+          value={draft.contactName}
+          onChange={(event) => set({ contactName: event.target.value })}
+          aria-invalid={!!errors.contactName}
+          disabled={disabled}
+          className="field-input"
+        />
+      </FormField>
+      <FormField label="Contact phone" htmlFor={`${idPrefix}-phone`} hint="The contact person’s number.">
+        <input
+          id={`${idPrefix}-phone`}
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={draft.phone}
+          onChange={(event) => set({ phone: event.target.value })}
+          disabled={disabled}
+          className="field-input"
+        />
+      </FormField>
       <FormField
         label="Website"
         htmlFor={`${idPrefix}-website`}
@@ -138,18 +167,6 @@ export function CompanyFields({
           value={draft.email}
           onChange={(event) => set({ email: event.target.value })}
           aria-invalid={!!errors.email}
-          disabled={disabled}
-          className="field-input"
-        />
-      </FormField>
-      <FormField label="Phone" htmlFor={`${idPrefix}-phone`}>
-        <input
-          id={`${idPrefix}-phone`}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          value={draft.phone}
-          onChange={(event) => set({ phone: event.target.value })}
           disabled={disabled}
           className="field-input"
         />

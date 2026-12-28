@@ -15,7 +15,7 @@ interface SearchCompaniesDialogProps {
   onSelect: (company: Company) => void
 }
 
-/** Find a company by name, website, email or phone. ↑/↓ move through results; Enter or a click opens its details. */
+/** Find a company by name, contact person, website, email or phone. ↑/↓ move through results; Enter or a click opens its details. */
 export function SearchCompaniesDialog({ open, onOpenChange, onSelect }: SearchCompaniesDialogProps) {
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Search companies">
@@ -86,8 +86,8 @@ function SearchPanel({ onSelect }: { onSelect: (company: Company) => void }) {
           aria-controls={listId}
           aria-activedescendant={items.length ? `${listId}-${active}` : undefined}
           aria-autocomplete="list"
-          aria-label="Search by name, website, email or phone"
-          placeholder="Name, website, email or phone"
+          aria-label="Search by name, contact, website, email or phone"
+          placeholder="Name, contact, website, email or phone"
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
@@ -113,7 +113,7 @@ function SearchPanel({ onSelect }: { onSelect: (company: Company) => void }) {
           <div className="grid h-full place-items-center text-center">
             <div>
               <SearchIllustration subject="company" />
-              <p className="mt-2 text-label text-ink-3">Search by name, website, email or phone</p>
+              <p className="mt-2 text-label text-ink-3">Search by name, contact, website, email or phone</p>
             </div>
           </div>
         ) : isError ? (
@@ -164,7 +164,7 @@ function SearchPanel({ onSelect }: { onSelect: (company: Company) => void }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-ink">{company.name}</span>
                   <span className="block truncate text-caption text-ink-3">
-                    {websiteLabel(company) || company.email || company.phone || 'No contact details'}
+                    {[company.contactName, websiteLabel(company) || company.email || company.phone].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </li>

@@ -169,6 +169,14 @@ export function DealDetailsDrawer({
                 <Panel title={isCompany ? 'Company' : 'Client'}>
                   <Detail label="Name">{shown.name}</Detail>
                   {isCompany && (
+                    <>
+                      <Detail label="Contact person">{shown.contactName ?? <Muted>Not provided</Muted>}</Detail>
+                      <Detail label="Contact phone">
+                        {shown.phone ? <span>{shown.phone}</span> : <Muted>Not provided</Muted>}
+                      </Detail>
+                    </>
+                  )}
+                  {isCompany && (
                     <Detail label="Website">
                       {shown.website ? (
                         <a
@@ -188,9 +196,11 @@ export function DealDetailsDrawer({
                   <Detail label="Email">
                     {shown.email ? <span className="break-all">{shown.email}</span> : <Muted>Not provided</Muted>}
                   </Detail>
-                  <Detail label="Phone">
-                    {shown.phone ? <span>{shown.phone}</span> : <Muted>Not provided</Muted>}
-                  </Detail>
+                  {!isCompany && (
+                    <Detail label="Phone">
+                      {shown.phone ? <span>{shown.phone}</span> : <Muted>Not provided</Muted>}
+                    </Detail>
+                  )}
                 </Panel>
                 <Panel title={noun} className="mt-4">
                   <Detail label="Stage">

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, FileSpreadsheet, Filter, Pencil, Plus, UserPlus } from 'lucide-react'
+import { BuildingComplexPlus, Check, ChevronDown, FileSpreadsheet, Filter, Pencil, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/Button'
 import { CLIENT_IMPORTS, type ImportSubject } from '@/lib/imports'
@@ -191,7 +191,7 @@ export function AddClientMenu({
         className="w-9 px-0! sm:w-auto sm:px-3.5!"
       >
         {noun === 'company' ? (
-          <Plus size={16} strokeWidth={2} className="shrink-0" aria-hidden />
+          <BuildingComplexPlus size={16} strokeWidth={2} className="shrink-0" aria-hidden />
         ) : (
           <UserPlus size={16} strokeWidth={2} className="shrink-0" aria-hidden />
         )}

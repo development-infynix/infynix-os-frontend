@@ -28,6 +28,8 @@ export interface ImportRecord {
 /** One spreadsheet row, as sent. `website` is for companies only. */
 export interface ImportRowInput {
   name: string
+  /** Companies only: required there. */
+  contactName?: string | null
   website?: string | null
   email: string | null
   phone: string | null
@@ -76,7 +78,9 @@ export interface ImportSubject {
   importsKey: readonly string[]
   /** Companies also map a website column. */
   hasWebsite: boolean
-  /** Clients need an email or phone on every row; companies only a name. */
+  /** Companies: a required Contact person column, and the phone is that person's ("Contact phone"). */
+  hasContactPerson: boolean
+  /** Clients need an email or phone on every row; companies a name and contact person (hasContactPerson). */
   needsContact: boolean
   importsQuery: () => ReturnType<typeof importsListQuery>
   importsSearchQuery: (q: string, session: number) => ReturnType<typeof importsSearchQueryFor>
@@ -159,6 +163,7 @@ export const CLIENT_IMPORTS: ImportSubject = {
   recordsKey: CLIENTS_KEY,
   importsKey: CLIENT_IMPORTS_KEY,
   hasWebsite: false,
+  hasContactPerson: false,
   needsContact: true,
   importsQuery: () => importsListQuery('client-imports', CLIENT_IMPORTS_KEY),
   importsSearchQuery: (q, session) =>
@@ -192,6 +197,7 @@ export const COMPANY_IMPORTS: ImportSubject = {
   recordsKey: COMPANIES_KEY,
   importsKey: COMPANY_IMPORTS_KEY,
   hasWebsite: true,
+  hasContactPerson: true,
   needsContact: false,
   importsQuery: () => importsListQuery('company-imports', COMPANY_IMPORTS_KEY),
   importsSearchQuery: (q, session) =>

@@ -18,7 +18,7 @@ interface AddCompanyDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/** Adds a company: a name, and optionally its website, email, phone and custom details. */
+/** Adds a company: a name and contact person, and optionally the contact's phone, website, email and custom details. */
 export function AddCompanyDialog({ open, onOpenChange }: AddCompanyDialogProps) {
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState(emptyCompanyDraft)

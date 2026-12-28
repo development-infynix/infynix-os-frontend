@@ -25,12 +25,13 @@ interface ParsedFile {
 
 interface FieldMapping {
   name: string
+  contactName: string
   website: string
   email: string
   phone: string
 }
 
-const EMPTY_MAPPING: FieldMapping = { name: '', website: '', email: '', phone: '' }
+const EMPTY_MAPPING: FieldMapping = { name: '', contactName: '', website: '', email: '', phone: '' }
 
 interface ImportResult {
   created: number
@@ -70,8 +71,15 @@ function parseWorkbook(fileName: string, buffer: ArrayBuffer): ParsedFile {
 function guessMapping(headers: string[], subject: ImportSubject): FieldMapping {
   const find = (needles: string[]) =>
     headers.find((header) => needles.some((needle) => header.toLowerCase().includes(needle))) ?? ''
+  // For companies a "Contact name" column mustn't be taken for the company's name.
+  const contactName = subject.hasContactPerson ? find(['contact', 'person', 'poc']) : ''
+  const name = subject.hasContactPerson
+    ? find(['company', 'organisation', 'organization', 'business']) ||
+      (headers.find((header) => header !== contactName && header.toLowerCase().includes('name')) ?? '')
+    : find(['name', 'client', 'company', 'organisation', 'organization', 'business'])
   return {
-    name: find(['name', 'client', 'company', 'organisation', 'organization', 'business']),
+    name,
+    contactName,
     website: subject.hasWebsite ? find(['website', 'web site', 'url', 'domain', 'site']) : '',
     email: find(['email', 'e-mail', 'mail']),
     phone: find(['phone', 'mobile', 'tel']),
@@ -164,14 +172,29 @@ export function ClientImportModal({
     }
   }
 
-  const selectedColumns = [mapping.name, mapping.website, mapping.email, mapping.phone].filter(Boolean)
+  const phoneSelect = (
+    <ColumnSelect
+      id="import-phone"
+      label={subject.hasContactPerson ? 'Contact phone' : 'Phone'}
+      value={mapping.phone}
+      options={file?.headers ?? []}
+      placeholder="None"
+      onChange={(value) => setMapping({ ...mapping, phone: value })}
+    />
+  )
+
+  const selectedColumns = [mapping.name, mapping.contactName, mapping.website, mapping.email, mapping.phone].filter(
+    Boolean,
+  )
   const availableCustomFields = file?.headers.filter((header) => !selectedColumns.includes(header)) ?? []
 
   const canContinue =
     step === 1
       ? !!file
       : step === 2
-        ? !!mapping.name && (!subject.needsContact || !!mapping.email || !!mapping.phone)
+        ? !!mapping.name &&
+          (!subject.hasContactPerson || !!mapping.contactName) &&
+          (!subject.needsContact || !!mapping.email || !!mapping.phone)
         : true
 
   async function runImport() {
@@ -180,20 +203,34 @@ export function ClientImportModal({
     let invalid = 0
     for (const row of file.rows) {
       const name = (row[mapping.name] ?? '').trim()
+      const contactName = mapping.contactName ? row[mapping.contactName]?.trim() || null : null
       const website = mapping.website ? row[mapping.website]?.trim() || null : null
       const email = mapping.email ? row[mapping.email]?.trim() || null : null
       const phone = mapping.phone ? row[mapping.phone]?.trim() || null : null
-      if (!name || (subject.needsContact && !email && !phone)) {
+      if (!name || (subject.hasContactPerson && !contactName) || (subject.needsContact && !email && !phone)) {
         invalid += 1
         continue
       }
       const customDetails = Object.fromEntries(
         customFields.filter((header) => row[header]?.trim()).map((header) => [header, row[header]!.trim()]),
       )
-      payloads.push({ name, ...(subject.hasWebsite ? { website } : {}), email, phone, customDetails })
+      payloads.push({
+        name,
+        ...(subject.hasContactPerson ? { contactName } : {}),
+        ...(subject.hasWebsite ? { website } : {}),
+        email,
+        phone,
+        customDetails,
+      })
     }
     if (!payloads.length) {
-      setError(subject.needsContact ? 'No rows have a name plus email or phone.' : 'No rows have a name.')
+      setError(
+        subject.needsContact
+          ? 'No rows have a name plus email or phone.'
+          : subject.hasContactPerson
+            ? 'No rows have a name and a contact person.'
+            : 'No rows have a name.',
+      )
       return
     }
 
@@ -370,44 +407,52 @@ export function ClientImportModal({
             ) : step === 2 ? (
               <div className="flex flex-col gap-4">
                 <p className="text-label text-ink-2">Match the columns that hold each {one}'s details.</p>
-                <ColumnSelect
-                  id="import-name"
-                  label="Name"
-                  value={mapping.name}
-                  options={file?.headers ?? []}
-                  placeholder="Select a column"
-                  onChange={(value) => setMapping({ ...mapping, name: value })}
-                />
-                {subject.hasWebsite && (
+                {/* Two columns per line from the small breakpoint; one on phones. */}
+                <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
                   <ColumnSelect
-                    id="import-website"
-                    label="Website"
-                    value={mapping.website}
+                    id="import-name"
+                    label="Name"
+                    value={mapping.name}
+                    options={file?.headers ?? []}
+                    placeholder="Select a column"
+                    onChange={(value) => setMapping({ ...mapping, name: value })}
+                  />
+                  {subject.hasContactPerson && (
+                    <ColumnSelect
+                      id="import-contact"
+                      label="Contact person"
+                      value={mapping.contactName}
+                      options={file?.headers ?? []}
+                      placeholder="Select a column"
+                      onChange={(value) => setMapping({ ...mapping, contactName: value })}
+                    />
+                  )}
+                  {/* Companies: the phone is the contact person's, so it sits beside them. */}
+                  {subject.hasContactPerson && phoneSelect}
+                  {subject.hasWebsite && (
+                    <ColumnSelect
+                      id="import-website"
+                      label="Website"
+                      value={mapping.website}
+                      options={file?.headers ?? []}
+                      placeholder="None"
+                      onChange={(value) => setMapping({ ...mapping, website: value })}
+                    />
+                  )}
+                  <ColumnSelect
+                    id="import-email"
+                    label="Email"
+                    value={mapping.email}
                     options={file?.headers ?? []}
                     placeholder="None"
-                    onChange={(value) => setMapping({ ...mapping, website: value })}
+                    onChange={(value) => setMapping({ ...mapping, email: value })}
                   />
-                )}
-                <ColumnSelect
-                  id="import-email"
-                  label="Email"
-                  value={mapping.email}
-                  options={file?.headers ?? []}
-                  placeholder="None"
-                  onChange={(value) => setMapping({ ...mapping, email: value })}
-                />
-                <ColumnSelect
-                  id="import-phone"
-                  label="Phone"
-                  value={mapping.phone}
-                  options={file?.headers ?? []}
-                  placeholder="None"
-                  onChange={(value) => setMapping({ ...mapping, phone: value })}
-                />
+                  {!subject.hasContactPerson && phoneSelect}
+                </div>
                 <p className="text-caption text-ink-3">
                   {subject.needsContact
                     ? 'Name and at least one of email or phone are required.'
-                    : 'Name is required. Rows whose website, email or phone is already in Companies are skipped.'}
+                    : 'Name and contact person are required. Rows whose website, email or phone is already in Companies are skipped.'}
                 </p>
               </div>
             ) : step === 3 ? (
@@ -443,18 +488,29 @@ export function ClientImportModal({
             ) : (
               <div>
                 <div className="mb-4">
-                  <FormField label="Import name *" htmlFor="import-job-name" hint="Required. A name to find this import later.">
-                    <input
-                      id="import-job-name"
-                      type="text"
-                      required
-                      className="field-input"
-                      value={importName}
-                      onChange={(event) => setImportName(event.target.value)}
-                      disabled={importing}
-                      placeholder="Name this import"
-                    />
-                  </FormField>
+                  {importing ? (
+                    // Once Import is clicked the name is settled: show it, not the field.
+                    <div>
+                      <p className="text-caption text-ink-3">Import</p>
+                      <p className="mt-0.5 truncate text-body font-semibold text-ink">{importName.trim()}</p>
+                    </div>
+                  ) : (
+                    <FormField
+                      label="Import name *"
+                      htmlFor="import-job-name"
+                      hint="Required. A name to find this import later."
+                    >
+                      <input
+                        id="import-job-name"
+                        type="text"
+                        required
+                        className="field-input"
+                        value={importName}
+                        onChange={(event) => setImportName(event.target.value)}
+                        placeholder="Name this import"
+                      />
+                    </FormField>
+                  )}
                 </div>
                 {pipeline && pipeline.stages.length > 0 && (
                   <div>
@@ -477,9 +533,14 @@ export function ClientImportModal({
                     <thead className="bg-canvas/60 text-ink-3">
                       <tr>
                         <th className="px-3 py-2 font-medium whitespace-nowrap">Name</th>
+                        {subject.hasContactPerson && (
+                          <th className="px-3 py-2 font-medium whitespace-nowrap">Contact person</th>
+                        )}
                         {subject.hasWebsite && <th className="px-3 py-2 font-medium whitespace-nowrap">Website</th>}
                         <th className="px-3 py-2 font-medium whitespace-nowrap">Email</th>
-                        <th className="px-3 py-2 font-medium whitespace-nowrap">Phone</th>
+                        <th className="px-3 py-2 font-medium whitespace-nowrap">
+                          {subject.hasContactPerson ? 'Contact phone' : 'Phone'}
+                        </th>
                         {customFields.map((header) => (
                           <th key={header} className="px-3 py-2 font-medium whitespace-nowrap">
                             {header}
@@ -491,6 +552,9 @@ export function ClientImportModal({
                       {preview.map((row, index) => (
                         <tr key={index} className="text-ink-2">
                           <td className="px-3 py-2 whitespace-nowrap">{row[mapping.name] || '—'}</td>
+                          {subject.hasContactPerson && (
+                            <td className="px-3 py-2 whitespace-nowrap">{row[mapping.contactName] || '—'}</td>
+                          )}
                           {subject.hasWebsite && (
                             <td className="px-3 py-2 whitespace-nowrap">{row[mapping.website] || '—'}</td>
                           )}
@@ -766,24 +830,32 @@ function ImportRun({
         />
       </div>
 
-      <ol className="mt-5 flex flex-col gap-3.5" aria-label="Import steps">
-        <RunStep
-          state={importState}
-          title={`Import ${many}`}
-          detail={
-            result
-              ? [
-                  `${number.format(result.created)} added`,
-                  result.duplicates ? `${number.format(result.duplicates)} already ${onFile}` : '',
-                  result.skipped ? `${number.format(result.skipped)} skipped` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              : `${number.format(rowsSent)} of ${number.format(rowsTotal)} rows`
-          }
-        />
-        {pipelineStep && <RunStep state={pipelineStep.state} title={`Add to ${pipelineStep.where}`} detail={addDetail} />}
-      </ol>
+      {/* One step only: the bar and its status say it all, so just the row count. The list is for import + pipeline. */}
+      {!pipelineStep && (
+        <p className="mt-2 text-label text-ink-3 tabular-nums">
+          {number.format(rowsSent)} of {number.format(rowsTotal)} rows
+        </p>
+      )}
+      {pipelineStep && (
+        <ol className="mt-5 flex flex-col gap-3.5" aria-label="Import steps">
+          <RunStep
+            state={importState}
+            title={`Import ${many}`}
+            detail={
+              result
+                ? [
+                    `${number.format(result.created)} added`,
+                    result.duplicates ? `${number.format(result.duplicates)} already ${onFile}` : '',
+                    result.skipped ? `${number.format(result.skipped)} skipped` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : `${number.format(rowsSent)} of ${number.format(rowsTotal)} rows`
+            }
+          />
+          <RunStep state={pipelineStep.state} title={`Add to ${pipelineStep.where}`} detail={addDetail} />
+        </ol>
+      )}
     </div>
   )
 }
