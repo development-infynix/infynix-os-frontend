@@ -53,7 +53,7 @@ export interface CrmDeal {
   assignmentSource: AssignmentRule | null
   /** The deal's active follow-up (at most one): highlights the card. Null when none. */
   followup?: CrmDealFollowupBadge | null
-  /** Under the pipeline's payment rule: paid, due soon or due; null with no rule (backend docs/payments-plan.md). */
+  /** Under the pipeline's payment rule: paid, due soon or due; null with no rule (backend docs/payments-module.md). */
   paymentStatus?: 'paid' | 'pending' | 'due' | null
   /** Only on the single-deal fetch (the drawer): the latest remarks. */
   remarks?: string | null
@@ -146,7 +146,7 @@ export interface CrmDealLog {
     /** On `followup_moved_away` / `followup_moved_here`: the other deal's client. */
     toClient?: string | null
     fromClient?: string | null
-    /* ---- Payment entries (backend docs/payments-plan.md) ---- */
+    /* ---- Payment entries (backend docs/payments-module.md) ---- */
     paymentId?: string
     amount?: string
     method?: string

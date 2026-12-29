@@ -106,7 +106,7 @@ function validate(draft: Draft): Errors {
 
 /**
  * Pipeline › Actions › Payment actions: the pipeline's one payment rule
- * (backend docs/payments-plan.md P1–P2). The type sets the due dates: recurring
+ * (backend docs/payments-module.md P1–P2). The type sets the due dates: recurring
  * is one cycle from the start date, the same for every deal (those already in
  * the pipeline too); one-time is due on the start date, or the day a deal
  * joins if that's later. Same `app-drawer` shell as the other Pipeline drawers.

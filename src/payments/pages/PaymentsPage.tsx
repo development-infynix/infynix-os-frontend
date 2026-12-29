@@ -40,7 +40,7 @@ const panelClass = (empty: boolean) =>
 const TH = 'px-4 py-2.5 font-medium'
 
 /**
- * Payments (backend docs/payments-plan.md §7), laid out like Clients and
+ * Payments (backend docs/payments-module.md §6), laid out like Clients and
  * Companies: the tab switch on the left and icon tools on the right; one
  * panel with the table on tablet and up, cards on phones; View opens the
  * payment's drawer. Ledger is every payment this person can see; Rules is

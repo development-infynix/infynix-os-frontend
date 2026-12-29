@@ -37,7 +37,7 @@ const STATUS_CLASS: Record<PaymentStatus, string> = {
 
 /**
  * Record payment, opened from the deal drawer's More menu (backend
- * docs/payments-plan.md §7). Under the pipeline's rule: the rule, each cycle
+ * docs/payments-module.md §6). Under the pipeline's rule: the rule, each cycle
  * with its due date, and the first unpaid cycle's form open (any unpaid cycle
  * can be paid early). With no rule: a hand-typed payment. The payments
  * themselves are listed in History.

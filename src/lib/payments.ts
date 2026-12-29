@@ -4,7 +4,7 @@ import { api } from './api'
 import { CRM_KEY } from './crm'
 
 /**
- * Payments (backend docs/payments-plan.md): a pipeline's payment rule
+ * Payments (backend docs/payments-module.md): a pipeline's payment rule
  * (Pipeline › Actions › Payment actions), the payments recorded on a deal,
  * and the ledger on the Payments page.
  */
