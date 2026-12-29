@@ -1,15 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { IndianRupee, Search, X } from 'lucide-react'
-import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
 import { Pagination } from '@/components/Pagination'
-import { Select } from '@/components/Select'
 import { TabButton } from '@/clients/components/DirectoryTools'
 import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
 import {
-  describeSchedule,
   formatDay,
   formatMoney,
   METHOD_LABEL,
@@ -19,15 +17,19 @@ import {
   type LedgerFilters,
   type Payment,
   type PaymentRuleSummary,
+  type RuleListFilter,
 } from '@/lib/payments'
 import { PaymentDateMenu } from '../components/PaymentDateMenu'
 import { PaymentDetailsDrawer } from '../components/PaymentDetailsDrawer'
 import { PaymentFilterMenu } from '../components/PaymentFilterMenu'
 import { PaymentsEmpty } from '../components/PaymentsEmpty'
 import { RuleDetailsDrawer } from '../components/RuleDetailsDrawer'
+import { RuleFilterMenu } from '../components/RuleFilterMenu'
 import { SearchPaymentsDialog } from '../components/SearchPaymentsDialog'
 
 type Tab = 'ledger' | 'rules'
+
+const TAB_STORAGE_KEY = 'infynix-payments-tab'
 
 /** The panel shared by both tabs: surface, rounding and shadow belong to the table, and come off when empty. */
 const panelClass = (empty: boolean) =>
@@ -48,7 +50,11 @@ export function PaymentsPage() {
   const session = useSession()
   const canVoid = hasAccess(session, 'payments.void')
   const tabsId = useId()
-  const [tab, setTab] = useState<Tab>('ledger')
+  // The last tab opened comes back on the next visit (saved in this browser, as Clients and Users do).
+  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB_STORAGE_KEY) === 'rules' ? 'rules' : 'ledger'))
+  useEffect(() => {
+    localStorage.setItem(TAB_STORAGE_KEY, tab)
+  }, [tab])
   const ledgerTabId = `${tabsId}-ledger-tab`
   const rulesTabId = `${tabsId}-rules-tab`
   const ledgerPanelId = `${tabsId}-ledger-panel`
@@ -62,7 +68,7 @@ export function PaymentsPage() {
   // A filter, date or page change keeps the old rows as placeholder: show the loader until the new ones land (as Clients).
   const busy = ledger.isFetching && ledger.isPlaceholderData
 
-  const [ruleStatus, setRuleStatus] = useState<'active' | 'archived'>('active')
+  const [ruleFilter, setRuleFilter] = useState<RuleListFilter>('all')
   const [searching, setSearching] = useState(false)
   const [viewing, setViewing] = useState<Payment | null>(null)
 
@@ -121,16 +127,7 @@ export function PaymentsPage() {
               </>
             )
           ) : (
-            <Select
-              aria-label="Rules shown"
-              value={ruleStatus}
-              onChange={setRuleStatus}
-              className="w-32"
-              options={[
-                { value: 'active', label: 'In use' },
-                { value: 'archived', label: 'Ended' },
-              ]}
-            />
+            <RuleFilterMenu value={ruleFilter} onChange={setRuleFilter} />
           )}
         </div>
       </div>
@@ -292,7 +289,7 @@ export function PaymentsPage() {
           )}
         </div>
       ) : (
-        <RulesPanel id={rulesPanelId} labelledBy={rulesTabId} status={ruleStatus} />
+        <RulesPanel id={rulesPanelId} labelledBy={rulesTabId} filter={ruleFilter} />
       )}
 
       <SearchPaymentsDialog open={searching} onOpenChange={setSearching} onSelect={setViewing} />
@@ -324,20 +321,20 @@ function PaymentTile() {
   )
 }
 
-/** One label/value line on a rule card. */
-function RuleFact({ label, children }: { label: string; children: ReactNode }) {
-  // Spans: the card is a button, which holds inline content only.
-  return (
-    <span className="flex gap-2">
-      <span className="w-16 shrink-0 text-ink-3">{label}</span>
-      <span className="min-w-0 truncate text-ink-2 tabular-nums">{children}</span>
-    </span>
-  )
+const RULES_EMPTY: Record<RuleListFilter, { title: string; description: string }> = {
+  all: {
+    title: 'No payment rules yet',
+    description: 'Set one in Pipeline › Actions › Payment actions. Without a rule, payments are recorded by hand.',
+  },
+  active: { title: 'No rules in use', description: 'Set one in Pipeline › Actions › Payment actions.' },
+  archived: { title: 'No ended rules', description: 'Rules you end show here.' },
+  recurring: { title: 'No recurring rules', description: 'Rules that repeat every few days show here.' },
+  one_time: { title: 'No one-time rules', description: 'Rules paid once show here.' },
 }
 
 /** The Rules tab: one card per rule (no table), in the ledger's panel. */
-function RulesPanel({ id, labelledBy, status }: { id: string; labelledBy: string; status: 'active' | 'archived' }) {
-  const rules = useQuery(paymentRulesQuery(status))
+function RulesPanel({ id, labelledBy, filter }: { id: string; labelledBy: string; filter: RuleListFilter }) {
+  const rules = useQuery(paymentRulesQuery(filter))
   const [viewing, setViewing] = useState<PaymentRuleSummary | null>(null)
   return (
     // Cards sit on the canvas: never the table's surface.
@@ -357,16 +354,12 @@ function RulesPanel({ id, labelledBy, status }: { id: string; labelledBy: string
         </div>
       ) : rules.data.length === 0 ? (
         <PaymentsEmpty
-          title={status === 'active' ? 'No payment rules yet' : 'No ended rules'}
-          description={
-            status === 'active'
-              ? 'Set one in Pipeline › Actions › Payment actions. Without a rule, payments are recorded by hand.'
-              : 'Rules you end show here.'
-          }
+          title={RULES_EMPTY[filter].title}
+          description={RULES_EMPTY[filter].description}
         />
       ) : (
         // A card per rule on every screen: one per row on phones, a grid from tablets up.
-        <ul className="grid gap-3 pb-20 sm:grid-cols-2 sm:pb-0 xl:grid-cols-3">
+        <ul className="grid gap-3 pb-20 sm:grid-cols-2 sm:pb-0 lg:grid-cols-3 2xl:grid-cols-4">
           {rules.data.map((rule) => (
             <li key={rule.id} className="flex">
               {/* The whole card opens the rule's details. */}
@@ -375,35 +368,46 @@ function RulesPanel({ id, labelledBy, status }: { id: string; labelledBy: string
                 onClick={() => setViewing(rule)}
                 aria-haspopup="dialog"
                 aria-label={`Open the payment rule ${rule.title}, ${rule.pipelineName}`}
-                className="card-3d flex w-full cursor-pointer flex-col gap-3 rounded-xl bg-surface p-4 text-left shadow-lift"
+                className="card-3d flex min-h-44 w-full cursor-pointer flex-col gap-4 rounded-xl p-5 text-left"
               >
-              <span className="flex items-start gap-3">
-                <PaymentTile />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-ink" title={rule.title}>
-                    {rule.title}
+                {/* A stat card: what it is, the money it has brought in (the headline), then its terms. */}
+                <span className="flex items-start gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-ink" title={rule.title}>
+                      {rule.title}
+                    </span>
+                    <span className="block truncate text-caption text-ink-3">{rule.pipelineName}</span>
                   </span>
-                  <span className="block truncate text-caption text-ink-3">{rule.pipelineName}</span>
+                  <span className="shrink-0 rounded-md bg-surface-hover px-2 py-0.5 text-caption font-medium text-ink-2">
+                    {rule.cycleCount > 1 ? 'Recurring' : 'One-time'}
+                  </span>
                 </span>
-                <span className="shrink-0 font-semibold text-ink tabular-nums">{formatMoney(rule.amount)}</span>
-              </span>
-              <span className="flex flex-col gap-1.5 text-label">
-                <RuleFact label="Schedule">{describeSchedule(rule)}</RuleFact>
-                <RuleFact label="Due">
-                  {rule.anchor === 'pipeline'
-                    ? `From ${formatDay(rule.startDate)}`
-                    : `From ${formatDay(rule.startDate)} or on joining`}
-                </RuleFact>
-                <RuleFact label="Method">{METHOD_LABEL[rule.method]}</RuleFact>
-              </span>
-              <span className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-caption text-ink-3 tabular-nums">
-                <span>
-                  {rule.paymentCount} {rule.paymentCount === 1 ? 'payment' : 'payments'}
+                <span className="block">
+                  <span className="block text-caption font-medium text-ink-3">Received</span>
+                  <span className="block truncate text-display-sm font-semibold tracking-display text-ink tabular-nums">
+                    {formatMoney(rule.totalReceived)}
+                  </span>
+                  <span className="mt-0.5 block text-caption text-ink-3 tabular-nums">
+                    {rule.paymentCount} {rule.paymentCount === 1 ? 'payment' : 'payments'} recorded
+                  </span>
                 </span>
-                <span>
-                  <span className="font-semibold text-ink">{formatMoney(rule.totalReceived)}</span> received
+                <span className="mt-auto grid grid-cols-2 gap-3 border-t border-line pt-3 text-caption tabular-nums">
+                  <span className="min-w-0">
+                    <span className="block text-ink-3">{rule.cycleCount > 1 ? 'Per payment' : 'Amount'}</span>
+                    <span className="block truncate font-medium text-ink">
+                      {formatMoney(rule.amount)}
+                      {rule.cycleCount > 1 && <span className="font-normal text-ink-3"> × {rule.cycleCount}</span>}
+                    </span>
+                  </span>
+                  <span className="min-w-0 text-right">
+                    <span className="block text-ink-3">{rule.cycleCount > 1 ? 'Every' : 'Due from'}</span>
+                    <span className="block truncate font-medium text-ink">
+                      {rule.cycleCount > 1
+                        ? `${rule.cycleDays} day${rule.cycleDays === 1 ? '' : 's'}`
+                        : formatDay(rule.startDate)}
+                    </span>
+                  </span>
                 </span>
-              </span>
               </button>
             </li>
           ))}

@@ -200,7 +200,7 @@ export function RuleDetailsDrawer({ rule, onClose }: { rule: PaymentRuleSummary 
             {/* The export stays in reach on both tabs. */}
             {canManage && (
               <div className="border-t border-line bg-canvas/60 px-4 pt-1 pb-3">
-                <DownloadPayments ruleId={shown.id} title={shown.title} />
+                <DownloadPayments ruleId={shown.id} />
               </div>
             )}
           </div>

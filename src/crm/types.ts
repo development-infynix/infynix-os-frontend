@@ -105,6 +105,8 @@ export interface CrmDealLog {
     | 'followup_approved'
     | 'payment_recorded'
     | 'payment_voided'
+    /** Not stored: the server works it out from the rule (a payment not paid by its due date). */
+    | 'payment_overdue'
   actorId: string | null
   actorName: string | null
   details: {
@@ -152,6 +154,8 @@ export interface CrmDealLog {
     cycleCount?: number | null
     reference?: string | null
     paidOn?: string
+    /** On `payment_overdue`: the due date it missed. */
+    dueOn?: string
   }
   /** ISO timestamp. */
   createdAt: string

@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import type { PipelineKind } from '@/crm/types'
-import { api, apiDownload } from './api'
+import { api } from './api'
 import { CRM_KEY } from './crm'
 
 /**
@@ -214,12 +214,96 @@ export const ruleHistoryQuery = (ruleId: string) =>
     enabled: Boolean(ruleId),
   })
 
-/** Saves every payment under a rule (voided too) as a CSV file. */
-export const downloadRulePayments = (ruleId: string, title: string) =>
-  apiDownload(
-    `/payments/rules/${ruleId}/payments.csv`,
-    `payments-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'rule'}.csv`,
+/**
+ * Saves a rule and every payment under it (voided too) as an Excel file,
+ * built in the browser: a Payments sheet (amounts as ₹ numbers, dates as
+ * dates, a total row) and a Rule sheet with its terms. SheetJS loads only now.
+ */
+export async function downloadRulePayments(ruleId: string): Promise<void> {
+  const [{ rule, items }, XLSX] = await Promise.all([
+    api<{ rule: PaymentRule & { archivedByName: string | null }; items: Payment[] }>(
+      `/payments/rules/${ruleId}/payments`,
+    ),
+    import('xlsx'),
+  ])
+  const day = (value: string) => new Date(`${value}T00:00:00`)
+  const stamp = (value: string | null) => (value ? new Date(value) : null)
+  const live = items.filter((payment) => !payment.voidedAt)
+  const received = live.reduce((sum, payment) => sum + Number(payment.amount), 0)
+
+  const header = [
+    'Paid on', 'Client / company', 'Pipeline', 'For', 'Payment no.', 'Amount', 'Method', 'Reference',
+    'Remarks', 'Recorded by', 'Recorded at', 'Status', 'Voided at', 'Voided by', 'Void reason', 'Payment ID',
+  ]
+  const rows = items.map((payment) => [
+    day(payment.paidOn),
+    payment.subjectName,
+    payment.pipelineName ?? '',
+    payment.title,
+    payment.cycleNo !== null && payment.cycleCount ? `${payment.cycleNo} of ${payment.cycleCount}` : '',
+    Number(payment.amount),
+    METHOD_LABEL[payment.method],
+    payment.reference ?? '',
+    payment.remarks ?? '',
+    payment.recordedByName ?? '',
+    stamp(payment.createdAt),
+    payment.voidedAt ? 'Voided' : 'Recorded',
+    stamp(payment.voidedAt),
+    payment.voidedByName ?? '',
+    payment.voidReason ?? '',
+    payment.id,
+  ])
+  const sheet = XLSX.utils.aoa_to_sheet(
+    [header, ...rows, [], ['Total received (voided left out)', '', '', '', '', received]],
+    { cellDates: true },
   )
+  // ₹ on the amount column, readable dates and times, and widths to fit.
+  const money = '"₹"#,##0.00'
+  for (let r = 1; r <= rows.length + 2; r++) {
+    const amount = sheet[XLSX.utils.encode_cell({ r, c: 5 })]
+    if (amount && typeof amount.v === 'number') amount.z = money
+    for (const [c, format] of [[0, 'dd mmm yyyy'], [10, 'dd mmm yyyy hh:mm'], [12, 'dd mmm yyyy hh:mm']] as const) {
+      const cell = sheet[XLSX.utils.encode_cell({ r, c })]
+      if (cell && cell.t === 'd') cell.z = format
+    }
+  }
+  sheet['!cols'] = [12, 24, 16, 22, 11, 12, 13, 16, 28, 18, 18, 10, 18, 18, 28, 38].map((wch) => ({ wch }))
+
+  const recurring = rule.cycleCount > 1
+  const ruleSheet = XLSX.utils.aoa_to_sheet(
+    [
+      ['For', rule.title],
+      ['Type', recurring ? 'Recurring' : 'One-time'],
+      ['Amount', Number(rule.amount)],
+      ['Method', METHOD_LABEL[rule.method]],
+      ['Schedule', describeSchedule(rule)],
+      [recurring ? 'Cycle starts' : 'Due from', day(rule.startDate)],
+      ['Remarks', rule.remarks ?? ''],
+      ['Set by', rule.createdByName ?? ''],
+      ['Set on', stamp(rule.createdAt)],
+      ['Status', rule.status === 'archived' ? 'Ended' : 'In use'],
+      ...(rule.archivedAt ? [['Ended on', stamp(rule.archivedAt)], ['Ended by', rule.archivedByName ?? '']] : []),
+      [],
+      ['Payments', items.length],
+      ['Voided', items.length - live.length],
+      ['Total received', received],
+    ],
+    { cellDates: true },
+  )
+  for (const ref of ['B3', `B${ruleSheet['!ref']?.split(':')[1]?.replace(/\D/g, '') ?? ''}`]) {
+    if (ruleSheet[ref] && typeof ruleSheet[ref].v === 'number') ruleSheet[ref].z = money
+  }
+  for (const cell of Object.values(ruleSheet)) {
+    if (cell && typeof cell === 'object' && 't' in cell && cell.t === 'd') cell.z = 'dd mmm yyyy'
+  }
+  ruleSheet['!cols'] = [{ wch: 16 }, { wch: 40 }]
+
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, sheet, 'Payments')
+  XLSX.utils.book_append_sheet(book, ruleSheet, 'Rule')
+  const name = rule.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'rule'
+  XLSX.writeFile(book, `payments-${name}.xlsx`, { compression: true })
+}
 
 /** Cycles per page in Record payment; the server pages them (backend CYCLE_PAGE_SIZE). */
 export const CYCLE_PAGE_SIZE = 6
@@ -254,10 +338,13 @@ export const paymentQuery = (paymentId: string) =>
     enabled: Boolean(paymentId),
   })
 
-export const paymentRulesQuery = (status: 'active' | 'archived') =>
+/** Payments › Rules filter (server-side): all, in use, ended, recurring or one-time. */
+export type RuleListFilter = 'all' | 'active' | 'archived' | 'recurring' | 'one_time'
+
+export const paymentRulesQuery = (filter: RuleListFilter) =>
   queryOptions({
-    queryKey: [...PAYMENTS_KEY, 'rules', status],
-    queryFn: async () => (await api<{ items: PaymentRuleSummary[] }>(`/payments/rules?status=${status}`)).items,
+    queryKey: [...PAYMENTS_KEY, 'rules', filter],
+    queryFn: async () => (await api<{ items: PaymentRuleSummary[] }>(`/payments/rules?status=${filter}`)).items,
   })
 
 /** People who recorded payments, matched by name on the server (the filter's search). */

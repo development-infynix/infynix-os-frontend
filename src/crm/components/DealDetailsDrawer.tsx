@@ -313,6 +313,19 @@ export function DealDetailsDrawer({
                     </Detail>
                   )}
                 </Panel>
+                <Panel title="Custom details" className="mt-4">
+                  {entries.length ? (
+                    entries.map(([key, value]) => (
+                      <Detail key={key} label={key}>
+                        {showDetailValue(value)}
+                      </Detail>
+                    ))
+                  ) : (
+                    <p className="px-3.5 py-4 text-label text-ink-3">
+                      This {isCompany ? 'company' : 'client'} has no custom details.
+                    </p>
+                  )}
+                </Panel>
                 {/* Wait for the fresh fetch: board cards don't carry remarks. */}
                 {fresh.data && !gone && (
                   <DealRemarks
@@ -341,22 +354,14 @@ export function DealDetailsDrawer({
                     }}
                   />
                 )}
-                <Panel title="Custom details" className="mt-4">
-                  {entries.length ? (
-                    entries.map(([key, value]) => (
-                      <Detail key={key} label={key}>
-                        {showDetailValue(value)}
-                      </Detail>
-                    ))
-                  ) : (
-                    <p className="px-3.5 py-4 text-label text-ink-3">
-                      This {isCompany ? 'company' : 'client'} has no custom details.
-                    </p>
-                  )}
-                </Panel>
               </>
             ) : (
-              <DealHistory dealId={shown.id} filter={historyFilter} canVoidPayments={canVoidPayments} />
+              <DealHistory
+                dealId={shown.id}
+                filter={historyFilter}
+                canVoidPayments={canVoidPayments}
+                currentRemarks={fresh.data ? (fresh.data.remarks ?? null) : undefined}
+              />
             )}
           </div>
 

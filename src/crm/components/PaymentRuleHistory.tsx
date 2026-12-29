@@ -77,8 +77,8 @@ function Terms({ terms }: { terms: PaymentRuleTerms }) {
   )
 }
 
-/** Saves every payment under the rule as CSV: who recorded it, the deal, method, amount, voids. */
-export function DownloadPayments({ ruleId, title }: { ruleId: string; title: string }) {
+/** Saves the rule and every payment under it as Excel: who recorded it, the deal, method, amount, voids. */
+export function DownloadPayments({ ruleId }: { ruleId: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (
@@ -92,7 +92,7 @@ export function DownloadPayments({ ruleId, title }: { ruleId: string; title: str
           setBusy(true)
           setError(null)
           try {
-            await downloadRulePayments(ruleId, title)
+            await downloadRulePayments(ruleId)
           } catch (caught) {
             setError(caught instanceof ApiError ? caught.message : 'The download failed. Try again.')
           } finally {
@@ -105,7 +105,7 @@ export function DownloadPayments({ ruleId, title }: { ruleId: string; title: str
         ) : (
           <Download size={14} strokeWidth={2} aria-hidden />
         )}
-        Download (CSV)
+        Download (Excel)
       </button>
       {error && (
         <p role="alert" className="text-caption text-danger">
@@ -116,7 +116,7 @@ export function DownloadPayments({ ruleId, title }: { ruleId: string; title: str
   )
 }
 
-/** `withDownload`: an ended entry offers its CSV (not in the rule drawer, whose footer has it). */
+/** `withDownload`: an ended entry offers its Excel file (not in the rule drawer, whose footer has it). */
 function describe(log: PaymentRuleLog, withDownload: boolean): DescribedEntry {
   const d = log.details
   const title = <Strong>“{d.title ?? d.terms?.title ?? 'the rule'}”</Strong>
@@ -160,7 +160,7 @@ function describe(log: PaymentRuleLog, withDownload: boolean): DescribedEntry {
       extra: (
         <>
           {d.terms && <Terms terms={d.terms} />}
-          {withDownload && log.ruleId && <DownloadPayments ruleId={log.ruleId} title={d.terms?.title ?? 'rule'} />}
+          {withDownload && log.ruleId && <DownloadPayments ruleId={log.ruleId} />}
         </>
       ),
     },

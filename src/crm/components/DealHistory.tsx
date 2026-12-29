@@ -1,10 +1,12 @@
 import { useInfiniteQuery, type InfiniteData, type UseInfiniteQueryResult } from '@tanstack/react-query'
 import {
+  ChevronDown,
   ArrowRightLeft,
   BadgeCheck,
   Ban,
   CalendarClock,
   CircleCheck,
+  CircleAlert,
   CircleX,
   Copy,
   CopyPlus,
@@ -20,7 +22,7 @@ import {
   type LucideIcon,
   IndianRupee,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
 import { crmDealHistoryQuery, type DealHistoryFilter } from '@/lib/crm'
@@ -95,8 +97,41 @@ function Quote({ label, text }: { label: string; text: string | null | undefined
   )
 }
 
+/**
+ * A remarks entry's text, folded away behind "Show remarks" so the timeline
+ * stays short: the remarks as saved then, and the text they replaced.
+ */
+function RemarksDetails({ text, previous }: { text?: string | null; previous?: string | null }) {
+  const [open, setOpen] = useState(false)
+  if (!text && !previous) return null
+  return (
+    <div className="mt-1">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        className="inline-flex cursor-pointer items-center gap-1 rounded-md text-caption font-medium text-secondary-text hover:underline"
+      >
+        {open ? 'Hide remarks' : 'Show remarks'}
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          aria-hidden
+          className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && (
+        <>
+          <Quote label="Remarks" text={text} />
+          <Quote label="Previous remarks" text={previous} />
+        </>
+      )}
+    </div>
+  )
+}
+
 /** Follow-up entries (docs/pipeline-module.md Part 6 F10). */
-function describeFollowup(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?: ReactNode } | null {
+function describeFollowup(log: CrmDealLog): DescribedEntry | null {
   const d = log.details
   // Done by the system (the clock, or the deal's owner changing), not by a person's choice.
   const auto = d.automatic === true
@@ -185,6 +220,7 @@ function describeFollowup(log: CrmDealLog): { icon: LucideIcon; text: ReactNode;
             </>
           ),
         extra: <Quote label="Why it failed" text={d.reason} />,
+        tone: 'danger',
       }
     case 'followup_failed_reason':
       return {
@@ -282,11 +318,24 @@ function describeFollowup(log: CrmDealLog): { icon: LucideIcon; text: ReactNode;
 }
 
 /** Each entry as an icon, a sentence and any extra block underneath. */
-function describe(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?: ReactNode } {
+function describe(log: CrmDealLog): DescribedEntry {
   const d = log.details
   const forFollowup = describeFollowup(log)
   if (forFollowup) return forFollowup
   switch (log.action) {
+    case 'payment_overdue':
+      return {
+        icon: CircleAlert,
+        text: (
+          <>
+            <Strong>{formatMoney(d.amount ?? 0)}</Strong> for <Strong>“{d.title ?? 'Payment'}”</Strong>
+            {d.cycleNo && d.cycleCount && d.cycleCount > 1 ? ` (${d.cycleNo} of ${d.cycleCount})` : ''} went overdue: it
+            wasn’t paid by its due date
+          </>
+        ),
+        stamp: d.dueOn ? `Due ${formatDay(d.dueOn)}` : undefined,
+        tone: 'danger',
+      }
     case 'payment_recorded':
     case 'payment_voided': {
       const what = (
@@ -418,12 +467,8 @@ function describe(log: CrmDealLog): { icon: LucideIcon; text: ReactNode; extra?:
         ) : (
           <>{who(log)} added remarks</>
         ),
-        extra: d.previous ? (
-          <div className="mt-1.5 rounded-lg bg-canvas px-3 py-2">
-            <p className="text-caption text-ink-3">Previous remarks</p>
-            <p className="text-label leading-6 break-words whitespace-pre-wrap text-ink-2">{d.previous}</p>
-          </div>
-        ) : undefined,
+        // The text itself comes in DealHistory (the log keeps only what was replaced).
+        extra: d.previous ? <RemarksDetails previous={d.previous} /> : undefined,
       }
     case 'client_edited':
     case 'company_edited': {
@@ -476,12 +521,27 @@ export function DealHistory({
   dealId,
   filter = 'all',
   canVoidPayments = false,
+  currentRemarks,
 }: {
   dealId: string
   filter?: DealHistoryFilter
   canVoidPayments?: boolean
+  /** The deal's remarks now; `undefined` while it loads. */
+  currentRemarks?: string | null
 }) {
   const history = useInfiniteQuery(crmDealHistoryQuery(dealId, filter))
+  // A remarks entry keeps only the text it replaced, so the text it saved is
+  // the next-newer entry's "previous", or the deal's remarks for the newest.
+  // Pages load newest first, so the newer entry is always at hand.
+  const remarksText = new Map<string, string | null>()
+  if (currentRemarks !== undefined) {
+    let newer: string | null = currentRemarks
+    for (const log of (history.data?.pages ?? []).flatMap((page) => page.items)) {
+      if (log.action !== 'remarks_updated') continue
+      remarksText.set(log.id, newer)
+      newer = log.details.previous ?? null
+    }
+  }
   const voided = new Set(
     (history.data?.pages ?? [])
       .flatMap((page) => page.items)
@@ -490,6 +550,9 @@ export function DealHistory({
   )
   const describeWithVoid = (log: CrmDealLog): DescribedEntry => {
     const entry = describe(log)
+    if (log.action === 'remarks_updated') {
+      return { ...entry, extra: <RemarksDetails text={remarksText.get(log.id)} previous={log.details.previous} /> }
+    }
     const paymentId = log.details.paymentId
     if (!canVoidPayments || log.action !== 'payment_recorded' || !paymentId || voided.has(paymentId)) return entry
     return {
@@ -522,6 +585,10 @@ export interface DescribedEntry {
   icon: LucideIcon
   text: ReactNode
   extra?: ReactNode
+  /** `danger`: a soft red card and icon, for what went wrong (a failed follow-up, an overdue payment). */
+  tone?: 'danger'
+  /** Shown in place of the entry's time (an overdue payment shows its due date). */
+  stamp?: string
 }
 
 /**
@@ -576,7 +643,8 @@ export function HistoryTimeline<T extends { id: string; createdAt: string }>({
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col" aria-label={label}>
         {logs.map((log, index) => {
-          const { icon: Icon, text, extra } = describe(log)
+          const { icon: Icon, text, extra, tone, stamp } = describe(log)
+          const danger = tone === 'danger'
           const last = index === logs.length - 1
           return (
             <li key={log.id} className={`relative flex gap-3 ${last ? '' : 'pb-2'}`}>
@@ -586,14 +654,24 @@ export function HistoryTimeline<T extends { id: string; createdAt: string }>({
               )}
               <span
                 className={`relative mt-3 grid size-6 shrink-0 place-items-center rounded-full ring-4 ring-canvas ${
-                  automatic?.(log) ? 'bg-surface-hover text-ink-3' : 'bg-secondary-soft text-secondary-text'
+                  danger
+                    ? 'bg-danger-soft text-danger'
+                    : automatic?.(log)
+                      ? 'bg-surface-hover text-ink-3'
+                      : 'bg-secondary-soft text-secondary-text'
                 }`}
               >
                 <Icon size={13} strokeWidth={2.2} aria-hidden />
               </span>
-              <div className="min-w-0 flex-1 rounded-xl bg-surface px-3.5 py-3 shadow-lift">
-                <p className="text-body text-ink-2">{text}</p>
-                <p className="text-caption text-ink-3 tabular-nums">{formatStamp(log.createdAt)}</p>
+              <div
+                className={`min-w-0 flex-1 rounded-xl px-3.5 py-3 shadow-lift ${
+                  danger ? 'bg-danger-soft ring-1 ring-danger/20' : 'bg-surface'
+                }`}
+              >
+                <p className={`text-body ${danger ? 'text-danger' : 'text-ink-2'}`}>{text}</p>
+                <p className={`text-caption tabular-nums ${danger ? 'text-danger/80' : 'text-ink-3'}`}>
+                  {stamp ?? formatStamp(log.createdAt)}
+                </p>
                 {extra}
               </div>
             </li>

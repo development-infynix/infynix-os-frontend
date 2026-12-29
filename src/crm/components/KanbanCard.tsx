@@ -1,7 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Check, ChevronsRight, IndianRupee, Mail, Phone, SlidersHorizontal } from 'lucide-react'
-import { memo, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import type { CrmDeal, CrmDealFollowupBadge } from '../types'
 
 export interface KanbanCardProps {
@@ -94,8 +94,13 @@ export const KanbanCard = memo(function KanbanCard({
       </dl>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-        {/* Bottom left: the follow-up if there is one, else the payment status, else the owner. */}
-        {deal.followup ? (
+        {/* Bottom left: the follow-up and the payment status (taking turns when there are both), else the owner. */}
+        {deal.followup && deal.paymentStatus ? (
+          <AlternatingMarks
+            first={<FollowupMark followup={deal.followup} owner={deal.ownerName} />}
+            second={<PaymentMark status={deal.paymentStatus} owner={deal.ownerName} />}
+          />
+        ) : deal.followup ? (
           <FollowupMark followup={deal.followup} owner={deal.ownerName} />
         ) : deal.paymentStatus ? (
           <PaymentMark status={deal.paymentStatus} owner={deal.ownerName} />
@@ -108,8 +113,6 @@ export const KanbanCard = memo(function KanbanCard({
           </p>
         )}
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* With a follow-up on the left, the payment status keeps its place beside View. */}
-          {deal.followup && deal.paymentStatus && <PaymentMark status={deal.paymentStatus} owner={deal.ownerName} />}
           <button
             type="button"
             onClick={(event) => {
@@ -127,6 +130,49 @@ export const KanbanCard = memo(function KanbanCard({
     </article>
   )
 })
+
+/*
+ * One clock for every card, so marks on the board swap together rather than
+ * each card running its own timer.
+ */
+const SWAP_MS = 3000
+let swapTick = 0
+const swapListeners = new Set<() => void>()
+let swapTimer: ReturnType<typeof setInterval> | null = null
+function subscribeSwap(listener: () => void) {
+  swapListeners.add(listener)
+  if (!swapTimer) {
+    swapTimer = setInterval(() => {
+      swapTick += 1
+      swapListeners.forEach((notify) => notify())
+    }, SWAP_MS)
+  }
+  return () => {
+    swapListeners.delete(listener)
+    if (swapListeners.size === 0 && swapTimer) {
+      clearInterval(swapTimer)
+      swapTimer = null
+    }
+  }
+}
+
+/**
+ * Two marks sharing one spot (a follow-up and the payment status): they take
+ * turns every few seconds with a cross-fade (an instant swap with reduced
+ * motion). Both stay in the layout, so the spot doesn't jump in width, and
+ * both are read out to screen readers.
+ */
+function AlternatingMarks({ first, second }: { first: ReactNode; second: ReactNode }) {
+  const tick = useSyncExternalStore(subscribeSwap, () => swapTick)
+  const showFirst = tick % 2 === 0
+  const layer = 'col-start-1 row-start-1 flex min-w-0 items-center transition-opacity duration-300 motion-reduce:transition-none'
+  return (
+    <div className="grid min-w-0">
+      <div className={`${layer} ${showFirst ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>{first}</div>
+      <div className={`${layer} ${showFirst ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>{second}</div>
+    </div>
+  )
+}
 
 const FOLLOWUP_LABEL: Record<CrmDealFollowupBadge['status'], string> = {
   follow_up: 'Follow-up',
