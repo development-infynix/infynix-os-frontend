@@ -39,6 +39,10 @@
   --danger: #c4321f;
   --on-danger: #ffffff;
   --danger-soft: #f9e9e3;
+  /* Blue, for New deals only (crm-statuses). */
+  --info: #2a5fb8;
+  /* Pink, for Reopened deals only (crm-statuses). */
+  --reopened: #b8407e;
 
   --focus: #017c5f;
   --loader-color: var(--secondary);
@@ -97,6 +101,8 @@
   --danger: #ff7b6b;
   --on-danger: #ffffff; /* red buttons are the same in both themes */
   --danger-soft: #2c1512;
+  --info: #7aa7f0;
+  --reopened: #f08cc0;
 
   --focus: #3fbf94;
   --loader-color: var(--secondary-text);
@@ -172,6 +178,8 @@
   --color-danger: var(--danger);
   --color-on-danger: var(--on-danger);
   --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-reopened: var(--reopened);
   --color-scrim: var(--scrim);
 
   --shadow-lift: var(--shadow-lift);

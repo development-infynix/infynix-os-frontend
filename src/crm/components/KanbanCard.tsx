@@ -2,6 +2,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Ban, Check, ChevronsRight, Clock, IndianRupee, Mail, Phone, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { memo, type KeyboardEvent, type ReactNode } from 'react'
+import { Tooltip } from '@/components/Tooltip'
 import { DEAL_STATUS, isClosed, shownStatus } from '@/lib/dealStatus'
 import type { CrmDeal } from '../types'
 import { DisqualifiedOverlay } from './DisqualifiedOverlay'
@@ -130,29 +131,25 @@ const stampFormat = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 })
 
-const TONE_TEXT = { good: 'text-secondary-text', bad: 'text-danger', neutral: 'text-ink-2' } as const
-const TONE_DOT = { good: 'bg-secondary', bad: 'bg-danger', neutral: 'bg-ink-3' } as const
-const SHAPE_ICON = { tick: Check, cross: X, ban: Ban, back: RotateCcw } as const
+const TONE_TEXT = { good: 'text-secondary-text', bad: 'text-danger', neutral: 'text-ink-2', new: 'text-info', reopened: 'text-reopened' } as const
+const TONE_DOT = { good: 'bg-secondary', bad: 'bg-danger', neutral: 'bg-ink-3', new: 'bg-info', reopened: 'bg-reopened' } as const
+const SHAPE_ICON = { tick: Check, cross: X, ban: Ban, back: RotateCcw, clock: Clock } as const
 
 /**
  * The deal's status (backend docs/crm-statuses.md): a dot
  * (pulsing while a follow-up is scheduled) or an icon, and a short label.
- * The tooltip has the full wording, the reason, the follow-up's time and the owner.
+ * The tooltip (the app's, not the browser's) has the wording, the follow-up's time and the owner.
  */
 function StatusMark({ deal }: { deal: CrmDeal }) {
   const shown = shownStatus(deal)
   const meta = DEAL_STATUS[shown]
   const Icon = meta.shape in SHAPE_ICON ? SHAPE_ICON[meta.shape as keyof typeof SHAPE_ICON] : null
-  const title = [
-    meta.help,
-    deal.followup && !isClosed(deal.status) ? `Due ${stampFormat.format(new Date(deal.followup.dueAt))}` : null,
-    deal.stale ? 'No activity for a while' : null,
-    deal.ownerName ? `Owner: ${deal.ownerName}` : 'No owner yet',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const due = deal.followup && !isClosed(deal.status) ? `Due ${stampFormat.format(new Date(deal.followup.dueAt))}` : null
+  const owner = deal.ownerName ? `Owner: ${deal.ownerName}` : 'No owner yet'
+  const title = [meta.help, due, owner].filter(Boolean).join(' · ')
   return (
-    <p className={`flex min-w-0 items-center gap-2 text-caption font-semibold ${TONE_TEXT[meta.tone]}`} title={title}>
+    <Tooltip content={<MarkTip heading={meta.label} lines={[meta.help, due, owner]} />}>
+    <p className={`flex min-w-0 items-center gap-2 text-caption font-semibold ${TONE_TEXT[meta.tone]}`}>
       {Icon ? (
         <Icon size={13} strokeWidth={2.5} aria-hidden className="shrink-0" />
       ) : (
@@ -164,14 +161,21 @@ function StatusMark({ deal }: { deal: CrmDeal }) {
         </span>
       )}
       <span className="truncate">{meta.label}</span>
-      {deal.stale && (
-        <span className="flex shrink-0 items-center gap-1 font-medium text-ink-3">
-          · <Clock size={12} strokeWidth={2.5} aria-hidden />
-          Stale
-        </span>
-      )}
       <span className="sr-only">. {title}.</span>
     </p>
+    </Tooltip>
+  )
+}
+
+/** A mark's tooltip: the label, then one fact per line. */
+function MarkTip({ heading, lines }: { heading: string; lines: (string | null)[] }) {
+  return (
+    <>
+      <p className="font-semibold text-ink">{heading}</p>
+      {lines.filter((line): line is string => !!line && line !== heading).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </>
   )
 }
 
@@ -188,14 +192,15 @@ const PAYMENT_MARK: Record<NonNullable<CrmDeal['paymentStatus']>, { label: strin
 function PaymentMark({ status, owner }: { status: NonNullable<CrmDeal['paymentStatus']>; owner: string | null }) {
   const mark = PAYMENT_MARK[status]
   return (
+    <Tooltip content={<MarkTip heading={mark.label} lines={[mark.title, owner ? `Owner: ${owner}` : 'No owner yet']} />}>
     <span
-      title={`${mark.title}${owner ? ` · Owner: ${owner}` : ' · No owner yet'}`}
       className={`inline-flex h-6 min-w-0 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-caption font-semibold ${mark.className}`}
     >
       <IndianRupee size={12} strokeWidth={2.5} aria-hidden />
       {mark.label}
       <span className="sr-only">. {mark.title}.</span>
     </span>
+    </Tooltip>
   )
 }
 

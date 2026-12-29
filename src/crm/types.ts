@@ -33,7 +33,7 @@ export type DealStatus =
   | 'reopened'
 
 /** What a card shows: the stored status, or while a follow-up is open, its state. */
-export type DealStatusShown = DealStatus | 'followup' | 'missed' | 'to_approve'
+export type DealStatusShown = DealStatus | 'followup' | 'missed' | 'to_approve' | 'stale'
 
 /** What can be chosen by hand, and `reopen` for a closed deal. */
 export type DealStatusChoice = 'active' | 'on_hold' | 'qualified' | 'won' | 'lost' | 'disqualified' | 'reopen'

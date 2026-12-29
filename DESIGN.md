@@ -183,6 +183,8 @@ A warm neutral field with one green signal; both themes are first-class.
 - **Hairline** (#e3ded2): dividers inside panels.
 - **Strong Hairline** (#d0c9ba): panel edges and field rings.
 - **Danger** (#c4321f): destructive actions and errors; **Danger Wash** (#f9e9e3) is its banner background.
+- **Info** (#2a5fb8, dark #7aa7f0): blue, used only for the **New** deal status mark. Not for buttons, links or anything else.
+- **Reopened** (#b8407e, dark #f08cc0): pink, used only for the **Reopened** deal status mark.
 
 ### Dark theme
 - **Night Ground** (#0c0d0e) and **Night Paper** (#141517) replace the stone and paper roles; **Night Paper Hover** (#1c1d20) replaces hover.
@@ -195,7 +197,7 @@ A warm neutral field with one green signal; both themes are first-class.
 
 **The Warm Paper Rule.** Light surfaces are warm off-white; dark surfaces are warm near-black. Pure `#fff`, pure `#000` and cool grey shadows are outside the system.
 
-**The Named State Rule.** Green means live or selected; red means destructive or failed; ink-3 means unavailable. Never use colour without a state meaning.
+**The Named State Rule.** Green means live or selected; red means destructive or failed; blue means a New deal and pink a Reopened deal (nothing else); ink-3 means unavailable. Never use colour without a state meaning.
 
 ## Typography
 
@@ -333,6 +335,7 @@ Circular shapes are reserved for status dots and the header theme toggle; avatar
 - **Do** write sentence-case labels that name the action ("Save access", "Try again") and errors that name the problem and the recovery.
 - **Do** show hover, focus, disabled, loading and empty states for every control you add.
 - **Do** use `tabular-nums` for dates, counts and anything compared in a column.
+- **Do** use `<Tooltip>` (`components/Tooltip.tsx`) for hover hints on marks and icons, not the browser's `title`: a paper card with the dialog shadow, the label in ink and one fact per line.
 
 ### Don't:
 - **Don't** add a second accent, a gradient text fill, glass, or decorative blur.

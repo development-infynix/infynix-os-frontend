@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, ChevronDown, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertDialog } from '@/components/Alert'
 import { ApiError } from '@/lib/api'
 import { useSession } from '@/lib/auth'
@@ -33,22 +34,30 @@ export function DisqualifiedOverlay({ deal }: { deal: CrmDeal }) {
   const [reason, setReason] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  /** Where the menu opens, under the button. It's drawn outside the card so the card below can't cover it. */
+  const [menuAt, setMenuAt] = useState<{ left: number; top: number } | null>(null)
   /** Set when Reopen failed: the dialog's own close after confirming is skipped, so the message stays. */
   const failed = useRef(false)
 
   useEffect(() => {
     if (!menuOpen) return
     const onPointerDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setMenuOpen(false)
+      const target = event.target as Node
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setMenuOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMenuOpen(false)
     }
+    // It stays where it opened, so close it when the board or a column scrolls.
+    const onScroll = () => setMenuOpen(false)
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
     }
   }, [menuOpen])
 
@@ -63,7 +72,15 @@ export function DisqualifiedOverlay({ deal }: { deal: CrmDeal }) {
       <div ref={ref} className="relative">
         <button
           type="button"
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect()
+            const width = 224
+            setMenuAt({
+              left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8)),
+              top: rect.bottom + 4,
+            })
+            setMenuOpen((open) => !open)
+          }}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           className="btn btn-secondary h-8 gap-1.5 px-3 text-label font-semibold text-danger"
@@ -77,10 +94,14 @@ export function DisqualifiedOverlay({ deal }: { deal: CrmDeal }) {
             className={`transition-transform duration-press ${menuOpen ? 'rotate-180' : ''}`}
           />
         </button>
-        {menuOpen && (
+        {menuOpen &&
+          menuAt &&
+          createPortal(
           <div
+            ref={menuRef}
             role="menu"
-            className="absolute top-full left-1/2 z-30 mt-1 w-56 -translate-x-1/2 overflow-hidden rounded-lg bg-surface py-1 text-left shadow-dialog"
+            style={{ left: menuAt.left, top: menuAt.top }}
+            className="fixed z-50 w-56 overflow-hidden rounded-lg bg-surface py-1 text-left shadow-dialog"
           >
             {canReopen && (
               <button
@@ -117,7 +138,8 @@ export function DisqualifiedOverlay({ deal }: { deal: CrmDeal }) {
             {!canReopen && !canDelete && (
               <p className="px-3 py-2 text-caption text-ink-3">Only the owner can reopen this deal.</p>
             )}
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
       <AlertDialog

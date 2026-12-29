@@ -5,12 +5,12 @@ import type { CrmDeal, CrmPipeline, DealStatus, DealStatusChoice, DealStatusShow
  * enough for the card's bottom-left spot, their look, and who may choose what.
  */
 
-/** How a status looks: the mark's colour and shape. Green fine or done, red wrong or closed out, neutral otherwise. */
-export type StatusTone = 'good' | 'bad' | 'neutral'
-export type StatusShape = 'dot' | 'pulse' | 'tick' | 'cross' | 'ban' | 'back'
+/** How a status looks: the mark's colour and shape. Green fine or done, red wrong or closed out, blue New, pink Reopened, neutral otherwise. */
+export type StatusTone = 'good' | 'bad' | 'neutral' | 'new' | 'reopened'
+export type StatusShape = 'dot' | 'pulse' | 'tick' | 'cross' | 'ban' | 'back' | 'clock'
 
 export const DEAL_STATUS: Record<DealStatusShown, { label: string; tone: StatusTone; shape: StatusShape; help: string }> = {
-  new: { label: 'New', tone: 'neutral', shape: 'dot', help: 'Just added; no one has worked on it yet' },
+  new: { label: 'New', tone: 'new', shape: 'dot', help: 'Just added; no one has worked on it yet' },
   active: { label: 'Active', tone: 'good', shape: 'dot', help: 'Being worked on' },
   followup: { label: 'Follow-up', tone: 'good', shape: 'pulse', help: 'A follow-up is scheduled' },
   missed: { label: 'Missed', tone: 'bad', shape: 'dot', help: 'The follow-up was missed' },
@@ -21,16 +21,22 @@ export const DEAL_STATUS: Record<DealStatusShown, { label: string; tone: StatusT
   won: { label: 'Won', tone: 'good', shape: 'tick', help: 'Won' },
   lost: { label: 'Lost', tone: 'bad', shape: 'cross', help: 'Lost' },
   disqualified: { label: 'Disqualified', tone: 'bad', shape: 'ban', help: 'Not a real deal' },
-  reopened: { label: 'Reopened', tone: 'neutral', shape: 'back', help: 'Reopened after being closed' },
+  reopened: { label: 'Reopened', tone: 'reopened', shape: 'back', help: 'Reopened after being closed' },
+  stale: { label: 'Stale', tone: 'neutral', shape: 'clock', help: 'No activity for a while' },
 }
 
 export const CLOSED_STATUSES: readonly DealStatus[] = ['won', 'lost', 'disqualified']
 export const isClosed = (status: DealStatus | undefined) => !!status && CLOSED_STATUSES.includes(status)
 
-/** What the card shows: while a follow-up is open, its state; otherwise the stored status. */
-export function shownStatus(deal: Pick<CrmDeal, 'status' | 'followup'>): DealStatusShown {
+/**
+ * What the card shows: while a follow-up is open, its state; otherwise Stale
+ * when the deal has gone quiet; otherwise the stored status. Closed deals
+ * always show their own status (they are never stale).
+ */
+export function shownStatus(deal: Pick<CrmDeal, 'status' | 'followup' | 'stale'>): DealStatusShown {
   const status = deal.status ?? 'new'
-  if (isClosed(status) || !deal.followup) return status
+  if (isClosed(status)) return status
+  if (!deal.followup) return deal.stale ? 'stale' : status
   if (deal.followup.status === 'failed') return 'missed'
   if (deal.followup.status === 'completed') return 'to_approve'
   return 'followup'

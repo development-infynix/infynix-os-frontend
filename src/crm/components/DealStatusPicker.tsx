@@ -16,7 +16,7 @@ import {
 } from '@/lib/dealStatus'
 import type { CrmDeal, DealStatusChoice } from '../types'
 
-const TONE_DOT: Record<StatusTone, string> = { good: 'bg-secondary', bad: 'bg-danger', neutral: 'bg-ink-3' }
+const TONE_DOT: Record<StatusTone, string> = { good: 'bg-secondary', bad: 'bg-danger', neutral: 'bg-ink-3', new: 'bg-info', reopened: 'bg-reopened' }
 
 /**
  * The deal's Status in the drawer (backend docs/crm-statuses.md),
