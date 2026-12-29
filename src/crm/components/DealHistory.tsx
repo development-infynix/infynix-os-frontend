@@ -401,12 +401,37 @@ function describe(log: CrmDealLog): DescribedEntry {
             {who(log)} moved this deal from {place(d.from)} to {place(d.to)}
           </>
         ),
-        extra: ownerChanged ? (
-          <p className="mt-1 text-label text-ink-2">
-            Owner: {d.ownerFrom ? person(d.ownerFrom) : 'Unassigned'} → {d.owner ? person(d.owner) : 'Unassigned'}
-            {d.owner && d.rule && d.rule !== 'manual' ? ` (${RULE_LABEL[d.rule]})` : ''}
-          </p>
-        ) : undefined,
+        extra:
+          ownerChanged || d.paymentRuleFrom || d.paymentRuleTo ? (
+            <div className="mt-1 flex flex-col gap-0.5 text-label text-ink-2">
+              {ownerChanged && (
+                <p>
+                  Owner: {d.ownerFrom ? person(d.ownerFrom) : 'Unassigned'} → {d.owner ? person(d.owner) : 'Unassigned'}
+                  {d.owner && d.rule && d.rule !== 'manual' ? ` (${RULE_LABEL[d.rule]})` : ''}
+                </p>
+              )}
+              {d.paymentRuleFrom && (
+                <p>
+                  Left the payment rule <Strong>“{d.paymentRuleFrom.title}”</Strong>
+                  <span className="tabular-nums">
+                    {' '}
+                    ({d.paymentRuleFrom.paid} of {d.paymentRuleFrom.cycleCount} paid)
+                  </span>
+                </p>
+              )}
+              {(d.paymentRuleFrom || d.paymentRuleTo) && (
+                <p>
+                  {d.paymentRuleTo ? (
+                    <>
+                      Now under the payment rule <Strong>“{d.paymentRuleTo.title}”</Strong>
+                    </>
+                  ) : (
+                    'No payment rule in the new pipeline'
+                  )}
+                </p>
+              )}
+            </div>
+          ) : undefined,
       }
     }
     case 'added_to_pipeline':

@@ -154,6 +154,9 @@ export interface CrmDealLog {
     cycleCount?: number | null
     reference?: string | null
     paidOn?: string
+    /** On `moved`: the payment rule the deal left (and how many of its payments were made) and the one it came under. */
+    paymentRuleFrom?: { id: string; title: string; cycleCount: number; paid: number } | null
+    paymentRuleTo?: { id: string; title: string; cycleCount: number } | null
     /** On `payment_overdue`: the due date it missed. */
     dueOn?: string
   }
