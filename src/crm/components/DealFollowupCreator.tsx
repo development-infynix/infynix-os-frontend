@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Info, PhoneCall, Plus, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Info, PhoneCall, X } from 'lucide-react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Button } from '@/components/Button'
 import { FormError, FormField } from '@/components/FormField'
+import { Loader } from '@/components/Loader'
 import { ApiError } from '@/lib/api'
 import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
@@ -27,17 +28,19 @@ import type { CrmDeal } from '../types'
  * The deal fixes the pipeline, the client and the person: a follow-up always
  * goes to the deal's owner (F11). Managers and staff see only their own deals,
  * so it's theirs; the Owner's goes to whoever owns the deal. Only the title,
- * the time and notes are asked, in a form that opens in place under Remarks.
+ * the time and notes are asked, in a form that opens in place in the drawer's
+ * next-steps card; the card owns the button and says when it's open.
  */
 export function DealFollowupCreator({
   deal,
   pipelineName,
-  startSignal = 0,
+  open,
+  onClose,
 }: {
   deal: CrmDeal
   pipelineName: string
-  /** Bumped by the drawer's More › Schedule follow-up: opens the form. */
-  startSignal?: number
+  open: boolean
+  onClose: () => void
 }) {
   const session = useSession()
   const queryClient = useQueryClient()
@@ -46,9 +49,6 @@ export function DealFollowupCreator({
     hasAccess(session, 'calendar') && hasAccess(session, 'calendar.followup') && hasAccess(session, 'crm')
   const context = useQuery({ ...calendarContextQuery(), enabled: canCreate })
   const timezone = context.data?.timezone
-  // One active follow-up per deal: while there is one, it shows here instead of the button.
-  const active = useQuery({ ...dealFollowupsQuery(deal.id), enabled: canCreate })
-  const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
@@ -56,25 +56,10 @@ export function DealFollowupCreator({
   const [errors, setErrors] = useState<{ title?: string; due?: string }>({})
   const [serverError, setServerError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const handledSignal = useRef(startSignal)
-  const formRef = useRef<HTMLDivElement>(null)
-
-  // More › Schedule follow-up: open the form once the timezone is known, and bring it into view.
-  useEffect(() => {
-    if (startSignal === handledSignal.current || !timezone) return
-    handledSignal.current = startSignal
-    start()
-    requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per signal
-  }, [startSignal, timezone])
-
-  if (!canCreate) return null
-  const viewerId = session.user.id
-  const owner = deal.ownerId
+  // Fresh fields each time the form opens, once the company's timezone is known (in render, so they're there this pass).
+  const [ready, setReady] = useState(false)
   const now = timezone ? wallParts(Date.now(), timezone) : null
-
-  function start() {
-    if (!timezone || !now) return
+  if (open && !ready && timezone && now) {
     const due = newDue(now.date, now, timezone)
     setTitle('')
     setDate(due.date)
@@ -82,8 +67,12 @@ export function DealFollowupCreator({
     setNotes('')
     setErrors({})
     setServerError(null)
-    setOpen(true)
-  }
+    setReady(true)
+  } else if (!open && ready) setReady(false)
+
+  if (!canCreate || !open) return null
+  const viewerId = session.user.id
+  const owner = deal.ownerId
 
   async function create() {
     if (!timezone || !owner) return
@@ -114,7 +103,7 @@ export function DealFollowupCreator({
         queryClient.invalidateQueries({ queryKey: CALENDAR_KEY }),
       ])
       // The new one shows at the top of the details, open and ready for its steps; the button goes.
-      setOpen(false)
+      onClose()
     } catch (cause) {
       setServerError(
         cause instanceof ApiError && cause.status !== 500 ? cause.message : 'Couldn’t create it. Try again.',
@@ -126,56 +115,28 @@ export function DealFollowupCreator({
 
   const forWhom = owner ? (owner === viewerId ? 'you' : (deal.ownerName ?? 'the deal’s owner')) : null
 
-  // The button (and its form) only when the deal has no active follow-up; it comes back once that is approved or cancelled.
-  const showCreate = open || (active.isSuccess && active.data.length === 0)
-
   return (
     <>
-      {/* One box that is first the button, then the form: the button's row becomes the form's header. */}
-      {showCreate && (
-        // The remarks card's footer: a row with the button, which becomes the form's header when it opens.
-        <div ref={formRef} className="border-t border-line">
-          {open ? (
-            <div className="flex h-10 items-center gap-2 border-b border-line bg-canvas/50 pr-1.5 pl-3.5">
-              <PhoneCall size={14} strokeWidth={2} aria-hidden className="text-ink-3" />
-              <h3 id={headingId} className="flex-1 text-caption font-semibold text-ink-2">
-                New follow-up
-              </h3>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                disabled={saving}
-                aria-label="Close the follow-up form"
-                className="grid size-7 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
-              >
-                <X size={15} strokeWidth={2} aria-hidden />
-              </button>
-            </div>
-          ) : (
-            // A quiet footer in the remarks card's own voice: what's next on the left, the action on the
-            // right as a text action like the header's pen, not a separate button.
-            <div className="flex h-10 items-center gap-2 pr-1.5 pl-3.5">
-              {!owner && (
-                <p className="min-w-0 truncate text-caption text-ink-3">Assign this deal to schedule a follow-up</p>
-              )}
-              <button
-                type="button"
-                onClick={start}
-                disabled={!owner || !timezone}
-                className="ml-auto inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-label font-semibold text-secondary-text transition-colors hover:bg-secondary-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-              >
-                <Plus size={14} strokeWidth={2.25} aria-hidden />
-                Schedule follow-up
-              </button>
-            </div>
-          )}
-
-          {/* Opens in place (grid rows 0fr → 1fr); hidden fields stay out of the tab order. */}
-          <div
-            className={`grid transition-[grid-template-rows] duration-enter ease-out-expo ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
-            inert={!open}
-          >
-            <div className="min-h-0 overflow-hidden">
+      <div className="flex h-10 items-center gap-2 border-b border-line bg-canvas/50 pr-1.5 pl-3.5">
+        <PhoneCall size={14} strokeWidth={2} aria-hidden className="text-ink-3" />
+        <h3 id={headingId} className="flex-1 text-caption font-semibold text-ink-2">
+          New follow-up
+        </h3>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={saving}
+          aria-label="Close the follow-up form"
+          className="grid size-7 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
+        >
+          <X size={15} strokeWidth={2} aria-hidden />
+        </button>
+      </div>
+      {!ready ? (
+        <div className="grid min-h-32 place-items-center">
+          <Loader label="Loading" />
+        </div>
+      ) : (
               <form
                 noValidate
                 onSubmit={(e) => {
@@ -187,7 +148,7 @@ export function DealFollowupCreator({
                   if (e.key === 'Escape' && !saving) {
                     e.preventDefault()
                     e.stopPropagation()
-                    setOpen(false)
+                    onClose()
                   }
                 }}
                 className="flex flex-col gap-4 p-3.5"
@@ -263,7 +224,7 @@ export function DealFollowupCreator({
                 </FormField>
 
                 <div className="flex justify-end gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => setOpen(false)} disabled={saving}>
+                  <Button size="sm" variant="secondary" onClick={() => onClose()} disabled={saving}>
                     Cancel
                   </Button>
                   <Button size="sm" type="submit" variant="primary" loading={saving}>
@@ -271,9 +232,6 @@ export function DealFollowupCreator({
                   </Button>
                 </div>
               </form>
-            </div>
-          </div>
-        </div>
       )}
     </>
   )
@@ -281,7 +239,7 @@ export function DealFollowupCreator({
 
 /**
  * The deal's active follow-up, at the top of the deal's details (the button
- * that creates one stays under Remarks, shown only when there's none).
+ * that creates one is in the next-steps card, shown only when there's none).
  */
 export function DealActiveFollowup({ dealId }: { dealId: string }) {
   const session = useSession()

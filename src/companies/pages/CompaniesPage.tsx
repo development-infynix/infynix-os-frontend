@@ -256,7 +256,9 @@ export function CompaniesPage() {
         role={canImport ? 'tabpanel' : undefined}
         aria-labelledby={canImport ? companiesTabId : undefined}
         className={`mt-4 flex flex-col sm:min-h-72 sm:flex-1 ${
-          panelIsEmpty ? 'min-h-[60vh]' : 'min-h-[70vh] sm:overflow-hidden sm:rounded-xl sm:bg-surface sm:shadow-lift'
+          panelIsEmpty || isPending || busy
+            ? 'min-h-[60vh]'
+            : 'min-h-[70vh] sm:overflow-hidden sm:rounded-xl sm:bg-surface sm:shadow-lift'
         }`}
       >
         {isPending || busy ? (

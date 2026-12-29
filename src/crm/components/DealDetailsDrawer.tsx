@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft,
   ArrowLeftRight,
   Check,
   ChevronDown,
@@ -13,9 +12,10 @@ import {
   PhoneCall,
   Plus,
   Trash2,
+  X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Detail, Muted, Panel } from '@/components/DetailPanel'
 import { showDetailValue } from '@/lib/detail-value'
@@ -92,11 +92,11 @@ export function DealDetailsDrawer({
   const titleId = useId()
   const tabsId = useId()
   const [tab, setTab] = useState<Tab>('details')
-  /** More › Record payment swaps the tabs for the payment view until it's done. */
-  const [paying, setPaying] = useState(false)
   const [historyFilter, setHistoryFilter] = useState<DealHistoryFilter>('all')
-  /** Bumped by More › Schedule follow-up and Add update: the Details forms open on a change. */
-  const [followupSignal, setFollowupSignal] = useState(0)
+  /** Which form the Details tab's next-steps card has open (also from More). */
+  const [nextStep, setNextStep] = useState<NextStep | null>(null)
+  const nextStepsRef = useRef<HTMLElement>(null)
+  /** Bumped by More › Add update: the remarks editor opens on a change. */
   const [remarksSignal, setRemarksSignal] = useState(0)
   const session = useSession()
   const canFollowup =
@@ -113,7 +113,7 @@ export function DealDetailsDrawer({
     if (!dialog) return
     if (open && !dialog.open) {
       setTab('details')
-      setPaying(false)
+      setNextStep(null)
       setHistoryFilter('all')
       dialog.showModal()
       dialog.focus()
@@ -130,6 +130,13 @@ export function DealDetailsDrawer({
   const historyTabId = `${tabsId}-history-tab`
   const tabId: Record<Tab, string> = { details: detailsTabId, history: historyTabId }
   const panelId = `${tabsId}-panel`
+
+  /** More › Schedule follow-up / Record payment: open that form in the Details tab's card and bring it into view. */
+  function openNextStep(step: NextStep) {
+    setTab('details')
+    setNextStep(step)
+    requestAnimationFrame(() => nextStepsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
 
   function onTabKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -167,20 +174,7 @@ export function DealDetailsDrawer({
             <h2 id={titleId} className="sr-only">
               {shown.name}
             </h2>
-            {paying ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setPaying(false)}
-                  aria-label={`Back to the ${noun.toLowerCase()}`}
-                  className="grid size-9 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
-                >
-                  <ArrowLeft size={18} strokeWidth={1.9} aria-hidden />
-                </button>
-                <p className="min-w-0 truncate text-title font-semibold tracking-title">Record payment</p>
-              </>
-            ) : (
-              <div
+            <div
                 role="tablist"
                 aria-label={`${noun} sections`}
                 onKeyDown={onTabKeyDown}
@@ -203,8 +197,6 @@ export function DealDetailsDrawer({
                   History
                 </TabButton>
               </div>
-            )}
-            {!paying && (
               <div className="ml-auto flex items-center gap-1.5">
                 {tab === 'history' && <HistoryFilterButton value={historyFilter} onChange={setHistoryFilter} />}
                 <MoreMenu
@@ -216,7 +208,7 @@ export function DealDetailsDrawer({
                         ]
                       : []),
                     ...(canRecordPayments
-                      ? [{ key: 'pay', label: 'Record payment', icon: IndianRupee, onSelect: () => setPaying(true) }]
+                      ? [{ key: 'pay', label: 'Record payment', icon: IndianRupee, onSelect: () => openNextStep('payment') }]
                       : []),
                     ...(canFollowup
                       ? [
@@ -229,10 +221,7 @@ export function DealDetailsDrawer({
                               followups.isSuccess && followups.data.length > 0
                                 ? `This ${noun.toLowerCase()} already has a follow-up`
                                 : undefined,
-                            onSelect: () => {
-                              setTab('details')
-                              setFollowupSignal((n) => n + 1)
-                            },
+                            onSelect: () => openNextStep('followup'),
                           },
                         ]
                       : []),
@@ -248,28 +237,15 @@ export function DealDetailsDrawer({
                   ].map((item) => (gone ? { ...item, disabled: true, hint: undefined } : item))}
                 />
               </div>
-            )}
           </div>
 
           <div
             id={panelId}
-            role={paying ? undefined : 'tabpanel'}
-            aria-labelledby={paying ? undefined : tabId[tab]}
+            role="tabpanel"
+            aria-labelledby={tabId[tab]}
             className="flex-1 overflow-y-auto bg-canvas px-4 py-4"
           >
-            {paying ? (
-              <DealPaymentRecorder
-                dealId={shown.id}
-                canRecord={canRecordPayments && !gone}
-                onCancel={() => setPaying(false)}
-                onRecorded={() => {
-                  // Show it where payments live now: History, filtered to payments.
-                  setPaying(false)
-                  setHistoryFilter('payments')
-                  setTab('history')
-                }}
-              />
-            ) : tab === 'details' ? (
+            {tab === 'details' ? (
               <>
                 {gone && (
                   <p role="alert" className="mb-4 rounded-lg bg-danger-soft px-3 py-2.5 text-label text-danger">
@@ -344,10 +320,25 @@ export function DealDetailsDrawer({
                     dealId={fresh.data.id}
                     saved={fresh.data.remarks ?? null}
                     editSignal={remarksSignal}
-                    // Create follow-up is the remarks card's footer: what was said, then what's next.
-                    footer={
-                      <DealFollowupCreator deal={fresh.data} pipelineName={pipelineName} startSignal={followupSignal} />
-                    }
+                  />
+                )}
+                {fresh.data && !gone && (
+                  <DealNextSteps
+                    ref={nextStepsRef}
+                    deal={fresh.data}
+                    pipelineName={pipelineName}
+                    noun={noun}
+                    canFollowup={canFollowup}
+                    hasActiveFollowup={!followups.isSuccess || followups.data.length > 0}
+                    canRecordPayments={canRecordPayments}
+                    open={nextStep}
+                    onOpenChange={setNextStep}
+                    onRecorded={() => {
+                      // Show it where payments live: History, filtered to payments.
+                      setNextStep(null)
+                      setHistoryFilter('payments')
+                      setTab('history')
+                    }}
                   />
                 )}
                 <Panel title="Custom details" className="mt-4">
@@ -412,12 +403,10 @@ export function DealDetailsDrawer({
 function DealRemarks({
   dealId,
   saved,
-  footer,
   editSignal = 0,
 }: {
   dealId: string
   saved: string | null
-  footer?: ReactNode
   /** Bumped by the drawer's More › Add update: opens the editor. */
   editSignal?: number
 }) {
@@ -514,7 +503,6 @@ function DealRemarks({
       ) : (
         <p className="px-3.5 py-3 text-label text-ink-3">No remarks yet.</p>
       )}
-      {footer}
     </section>
   )
 }
@@ -823,5 +811,93 @@ function OwnerPicker({ deal, canManage }: { deal: CrmDeal; canManage: boolean })
         }}
       />
     </div>
+  )
+}
+
+type NextStep = 'followup' | 'payment'
+
+/**
+ * What's next for the deal, under Remarks: Schedule follow-up and Record
+ * payment side by side. Each opens its form in this card, the button row
+ * becoming the form's header, as the follow-up form always has. Schedule
+ * follow-up shows only while the deal has no active follow-up.
+ */
+function DealNextSteps({
+  ref,
+  deal,
+  pipelineName,
+  noun,
+  canFollowup,
+  hasActiveFollowup,
+  canRecordPayments,
+  open,
+  onOpenChange,
+  onRecorded,
+}: {
+  ref: Ref<HTMLElement>
+  deal: CrmDeal
+  pipelineName: string
+  noun: string
+  canFollowup: boolean
+  /** True while loading too, so the button doesn't flash in. */
+  hasActiveFollowup: boolean
+  canRecordPayments: boolean
+  open: NextStep | null
+  onOpenChange: (step: NextStep | null) => void
+  onRecorded: () => void
+}) {
+  const showFollowup = canFollowup && !hasActiveFollowup
+  if (!showFollowup && !canRecordPayments && !open) return null
+  const action =
+    'inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 px-3 text-label font-semibold text-secondary-text transition-colors hover:bg-secondary-soft disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
+  return (
+    <section ref={ref} aria-label="Next steps" className="mt-4 overflow-hidden rounded-xl bg-surface shadow-lift">
+      {open === 'followup' ? (
+        <DealFollowupCreator deal={deal} pipelineName={pipelineName} open onClose={() => onOpenChange(null)} />
+      ) : open === 'payment' ? (
+        <>
+          <div className="flex h-10 items-center gap-2 border-b border-line bg-canvas/50 pr-1.5 pl-3.5">
+            <IndianRupee size={14} strokeWidth={2} aria-hidden className="text-ink-3" />
+            <h3 className="flex-1 text-caption font-semibold text-ink-2">Record payment</h3>
+            <button
+              type="button"
+              onClick={() => onOpenChange(null)}
+              aria-label="Close the payment form"
+              className="grid size-7 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
+            >
+              <X size={15} strokeWidth={2} aria-hidden />
+            </button>
+          </div>
+          <DealPaymentRecorder
+            embedded
+            dealId={deal.id}
+            canRecord={canRecordPayments}
+            onCancel={() => onOpenChange(null)}
+            onRecorded={onRecorded}
+          />
+        </>
+      ) : (
+        <div className="flex items-stretch divide-x divide-line">
+          {showFollowup && (
+            <button
+              type="button"
+              onClick={() => onOpenChange('followup')}
+              disabled={!deal.ownerId}
+              title={deal.ownerId ? undefined : `Assign this ${noun.toLowerCase()} to schedule a follow-up`}
+              className={action}
+            >
+              <Plus size={14} strokeWidth={2.25} aria-hidden />
+              Schedule follow-up
+            </button>
+          )}
+          {canRecordPayments && (
+            <button type="button" onClick={() => onOpenChange('payment')} className={action}>
+              <Plus size={14} strokeWidth={2.25} aria-hidden />
+              Record payment
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   )
 }

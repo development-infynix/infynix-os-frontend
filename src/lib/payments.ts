@@ -1,6 +1,6 @@
-import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import type { PipelineKind } from '@/crm/types'
-import { api } from './api'
+import { api, apiDownload } from './api'
 import { CRM_KEY } from './crm'
 
 /**
@@ -49,7 +49,9 @@ export interface PaymentRule {
   createdBy: string | null
   createdByName: string | null
   createdAt: string
+  /** When the rule was ended (archived), and by whom. */
   archivedAt: string | null
+  archivedByName: string | null
 }
 
 export interface PaymentRuleSummary extends PaymentRule {
@@ -97,7 +99,12 @@ export interface DealPayments {
   status: PaymentStatus | null
   /** Today in the company timezone (YYYY-MM-DD). */
   today: string
+  /** This page of the rule's cycles (CYCLE_PAGE_SIZE a page). */
   cycles: PaymentCycle[]
+  cyclePage: number
+  cyclePages: number
+  /** Cycles paid, across all pages. */
+  paidCount: number
   nextCycleNo: number | null
   payments: Payment[]
   totalReceived: string
@@ -127,7 +134,6 @@ export interface SaveRuleInput {
   method: PaymentRuleMethod
   cycleCount: number
   cycleDays: number
-  anchor: PaymentRuleAnchor
   startDate: string
   remarks?: string
 }
@@ -155,11 +161,77 @@ export const pipelineRuleQuery = (pipelineId: string) =>
     enabled: Boolean(pipelineId),
   })
 
-export const dealPaymentsQuery = (dealId: string) =>
+export type PaymentRuleLogAction = 'created' | 'edited' | 'replaced' | 'removed'
+
+/** The terms a rule-history entry carries (amount as a 2-decimal string). */
+export interface PaymentRuleTerms {
+  title: string
+  amount: string
+  method: PaymentRuleMethod
+  cycleCount: number
+  cycleDays: number
+  startDate: string
+  remarks: string | null
+}
+
+export interface PaymentRuleLog {
+  id: string
+  action: PaymentRuleLogAction
+  ruleId: string | null
+  actorId: string | null
+  actorName: string | null
+  details: {
+    title?: string
+    terms?: PaymentRuleTerms
+    changes?: Partial<{ [K in keyof PaymentRuleTerms]: { from: PaymentRuleTerms[K]; to: PaymentRuleTerms[K] } }>
+  }
+  createdAt: string
+}
+
+/** Payment actions › History: the pipeline's rule created, edited, replaced and removed (newest first). */
+export const paymentRuleHistoryQuery = (pipelineId: string) =>
+  infiniteQueryOptions({
+    queryKey: [...PAYMENTS_KEY, 'rule-history', pipelineId],
+    queryFn: ({ pageParam }) =>
+      api<{ items: PaymentRuleLog[]; nextCursor: string | null }>(
+        `/crm/pipelines/${pipelineId}/payment-rule/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: Boolean(pipelineId),
+  })
+
+/** One rule's own history (the rule details drawer on Payments › Rules). */
+export const ruleHistoryQuery = (ruleId: string) =>
+  infiniteQueryOptions({
+    queryKey: [...PAYMENTS_KEY, 'rule', ruleId, 'history'],
+    queryFn: ({ pageParam }) =>
+      api<{ items: PaymentRuleLog[]; nextCursor: string | null }>(
+        `/payments/rules/${ruleId}/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: Boolean(ruleId),
+  })
+
+/** Saves every payment under a rule (voided too) as a CSV file. */
+export const downloadRulePayments = (ruleId: string, title: string) =>
+  apiDownload(
+    `/payments/rules/${ruleId}/payments.csv`,
+    `payments-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'rule'}.csv`,
+  )
+
+/** Cycles per page in Record payment; the server pages them (backend CYCLE_PAGE_SIZE). */
+export const CYCLE_PAGE_SIZE = 6
+
+/** A deal's rule, a page of its cycles and its payments. No page: the server opens on the first unpaid cycle's. */
+export const dealPaymentsQuery = (dealId: string, cyclePage?: number) =>
   queryOptions({
-    queryKey: dealPaymentsKey(dealId),
-    queryFn: () => api<DealPayments>(`/crm/deals/${dealId}/payments`),
+    queryKey: [...dealPaymentsKey(dealId), cyclePage ?? 'current'],
+    queryFn: () =>
+      api<DealPayments>(`/crm/deals/${dealId}/payments${cyclePage ? `?cyclePage=${cyclePage}` : ''}`),
     enabled: Boolean(dealId),
+    placeholderData: keepPreviousData,
     staleTime: 0,
   })
 

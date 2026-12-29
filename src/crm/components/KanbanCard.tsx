@@ -94,8 +94,11 @@ export const KanbanCard = memo(function KanbanCard({
       </dl>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+        {/* Bottom left: the follow-up if there is one, else the payment status, else the owner. */}
         {deal.followup ? (
           <FollowupMark followup={deal.followup} owner={deal.ownerName} />
+        ) : deal.paymentStatus ? (
+          <PaymentMark status={deal.paymentStatus} owner={deal.ownerName} />
         ) : (
           <p
             className={`min-w-0 truncate text-caption ${deal.ownerName ? 'font-medium text-ink-2' : 'text-ink-3'}`}
@@ -105,7 +108,8 @@ export const KanbanCard = memo(function KanbanCard({
           </p>
         )}
         <div className="flex shrink-0 items-center gap-1.5">
-          {deal.paymentStatus && <PaymentMark status={deal.paymentStatus} />}
+          {/* With a follow-up on the left, the payment status keeps its place beside View. */}
+          {deal.followup && deal.paymentStatus && <PaymentMark status={deal.paymentStatus} owner={deal.ownerName} />}
           <button
             type="button"
             onClick={(event) => {
@@ -165,13 +169,16 @@ const PAYMENT_MARK: Record<NonNullable<CrmDeal['paymentStatus']>, { label: strin
   due: { label: 'Due', title: 'A payment is overdue', className: 'bg-danger-soft text-danger' },
 }
 
-/** The deal's payment status under the pipeline's rule: green paid, neutral due soon, red due. */
-function PaymentMark({ status }: { status: NonNullable<CrmDeal['paymentStatus']> }) {
+/**
+ * The deal's payment status under the pipeline's rule: green paid, neutral due
+ * soon, red due. In place of the owner's name, so the owner is in the tooltip.
+ */
+function PaymentMark({ status, owner }: { status: NonNullable<CrmDeal['paymentStatus']>; owner: string | null }) {
   const mark = PAYMENT_MARK[status]
   return (
     <span
-      title={mark.title}
-      className={`inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-caption font-semibold ${mark.className}`}
+      title={`${mark.title}${owner ? ` · Owner: ${owner}` : ' · No owner yet'}`}
+      className={`inline-flex h-6 min-w-0 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-caption font-semibold ${mark.className}`}
     >
       <IndianRupee size={12} strokeWidth={2.5} aria-hidden />
       {mark.label}

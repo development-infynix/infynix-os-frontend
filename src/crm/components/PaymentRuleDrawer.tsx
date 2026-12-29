@@ -1,15 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Info, X } from 'lucide-react'
+import { Pencil, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AlertDialog } from '@/components/Alert'
 import { Button } from '@/components/Button'
+import { Detail, Muted } from '@/components/DetailPanel'
 import { FormError, FormField } from '@/components/FormField'
 import { Loader } from '@/components/Loader'
 import { Select } from '@/components/Select'
 import { ApiError } from '@/lib/api'
+import { TabButton } from './DealDetailsDrawer'
+import { PaymentRuleHistory } from './PaymentRuleHistory'
+import { EndRuleCard } from '@/payments/components/EndRuleCard'
 import {
   addDays,
   archivePaymentRule,
+  describeSchedule,
   formatDay,
   formatMoney,
   METHOD_LABEL,
@@ -17,10 +22,8 @@ import {
   pipelineRuleQuery,
   savePaymentRule,
   type PaymentRule,
-  type PaymentRuleAnchor,
   type PaymentRuleMethod,
 } from '@/lib/payments'
-import { RadioDot } from './StagePicker'
 
 interface PaymentRuleDrawerProps {
   open: boolean
@@ -32,6 +35,7 @@ interface PaymentRuleDrawerProps {
 }
 
 type Kind = 'one-time' | 'recurring'
+type RuleTab = 'rules' | 'history'
 
 interface Draft {
   kind: Kind
@@ -40,10 +44,14 @@ interface Draft {
   method: PaymentRuleMethod
   cycleDays: string
   cycleCount: string
-  anchor: PaymentRuleAnchor
   startDate: string
   remarks: string
 }
+
+const KIND_OPTIONS: { value: Kind; label: string }[] = [
+  { value: 'recurring', label: 'Recurring' },
+  { value: 'one-time', label: 'One-time' },
+]
 
 const METHOD_OPTIONS = (Object.keys(METHOD_LABEL) as PaymentRuleMethod[]).map((value) => ({
   value,
@@ -64,18 +72,16 @@ const draftFrom = (rule: PaymentRule | null): Draft =>
         method: rule.method,
         cycleDays: String(rule.cycleDays),
         cycleCount: String(rule.cycleCount === 1 ? 12 : rule.cycleCount),
-        anchor: rule.anchor,
         startDate: rule.startDate,
         remarks: rule.remarks ?? '',
       }
     : {
-        kind: 'recurring',
+        kind: 'one-time',
         title: '',
         amount: '',
         method: 'any',
         cycleDays: '30',
         cycleCount: '12',
-        anchor: 'deal_joined',
         startDate: todayLocal(),
         remarks: '',
       }
@@ -100,9 +106,10 @@ function validate(draft: Draft): Errors {
 
 /**
  * Pipeline › Actions › Payment actions: the pipeline's one payment rule
- * (backend docs/payments-plan.md P1–P2). One-time or recurring; due dates the
- * same for every deal, or counted from when each deal joins. Same `app-drawer`
- * shell as the other Pipeline drawers.
+ * (backend docs/payments-plan.md P1–P2). The type sets the due dates: recurring
+ * is one cycle from the start date, the same for every deal (those already in
+ * the pipeline too); one-time is due on the start date, or the day a deal
+ * joins if that's later. Same `app-drawer` shell as the other Pipeline drawers.
  */
 export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName, dealWord }: PaymentRuleDrawerProps) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -115,6 +122,10 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
+  const [tab, setTab] = useState<RuleTab>('rules')
+  /** A saved rule shows read-only; the pen unlocks what it's for and the remarks only. */
+  const [editing, setEditing] = useState(false)
+  const tabsId = useId()
 
   // Start from the saved rule each time it opens, once it has loaded (in render, so nothing stale shows).
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
@@ -125,6 +136,7 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
       setDraft(draftFrom(rule.data ?? null))
       setErrors({})
       setError(null)
+      setEditing(false)
     }
   }
 
@@ -132,6 +144,7 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
     const dialog = ref.current
     if (!dialog) return
     if (open && !dialog.open) {
+      setTab('rules')
       dialog.showModal()
       dialog.focus()
     } else if (!open && dialog.open) dialog.close()
@@ -146,6 +159,13 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
     setDraft((current) => ({ ...current, [field]: value }))
     setErrors((current) => ({ ...current, [field]: undefined }))
     setError(null)
+  }
+
+  function cancelEdit() {
+    setDraft(draftFrom(rule.data ?? null))
+    setErrors({})
+    setError(null)
+    setEditing(false)
   }
 
   async function refresh() {
@@ -167,12 +187,13 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
         method: draft.method,
         cycleCount: recurring ? Number(draft.cycleCount) : 1,
         cycleDays: recurring ? Number(draft.cycleDays) : 30,
-        anchor: draft.anchor,
         startDate: draft.startDate,
         remarks: draft.remarks.trim() || undefined,
       })
       await refresh()
-      onOpenChange(false)
+      // A new rule closes the drawer; an edit goes back to the read-only view.
+      if (existing) setEditing(false)
+      else onOpenChange(false)
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'The rule couldn’t be saved. Try again.')
     } finally {
@@ -187,6 +208,31 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
   const previewReady =
     amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(draft.startDate) && (!recurring || (days >= 1 && count >= 2))
   const existing = rule.data ?? null
+  const summary = previewReady && (
+    <section aria-label="Summary" className="rounded-xl bg-surface p-3.5 shadow-lift">
+      <p className="text-body font-semibold text-ink tabular-nums">
+        {formatMoney(amount)}
+        {recurring ? ` × ${count} = ${formatMoney(amount * count)}` : ' once'}
+      </p>
+      <p className="mt-1 text-label text-ink-2">
+        {recurring ? (
+          <>
+            Due {formatDay(draft.startDate)}
+            {recurring && (
+              <>
+                , {formatDay(addDays(draft.startDate, days))}
+                {count > 2 && <>, {formatDay(addDays(draft.startDate, days * 2))}</>}
+                {count > 3 && ' …'} until {formatDay(addDays(draft.startDate, days * (count - 1)))}
+              </>
+            )}
+            .
+          </>
+        ) : (
+          `Due ${formatDay(draft.startDate)} for ${dealWord}s already here. New ${dealWord}s are due the day they join.`
+        )}
+      </p>
+    </section>
+  )
 
   return (
     <>
@@ -209,13 +255,36 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
         className="app-drawer w-full max-w-sheet border-0 bg-surface p-0 text-ink shadow-dialog outline-none"
       >
         <div className="flex h-full flex-col">
-          <div className="flex items-start gap-2 border-b border-line px-4 py-3.5">
-            <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="truncate text-title font-semibold tracking-title">
-                Payment actions
-              </h2>
-              <p className="mt-0.5 truncate text-label text-ink-3">{pipelineName}</p>
+          <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+            {/* The tabs are the header; the title stays for screen readers. */}
+            <h2 id={titleId} className="sr-only">
+              Payment actions for {pipelineName}
+            </h2>
+            <div
+              role="tablist"
+              aria-label="Payment actions sections"
+              onKeyDown={(event) => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+                event.preventDefault()
+                const next: RuleTab = event.key === 'Home' ? 'rules' : event.key === 'End' ? 'history' : tab === 'rules' ? 'history' : 'rules'
+                setTab(next)
+                document.getElementById(`${tabsId}-${next}-tab`)?.focus()
+              }}
+              className="flex w-fit gap-1 rounded-xl bg-canvas p-1.5 shadow-well"
+            >
+              <TabButton id={`${tabsId}-rules-tab`} controls={formId} selected={tab === 'rules'} onSelect={() => setTab('rules')}>
+                Rules
+              </TabButton>
+              <TabButton
+                id={`${tabsId}-history-tab`}
+                controls={`${tabsId}-panel`}
+                selected={tab === 'history'}
+                onSelect={() => setTab('history')}
+              >
+                History
+              </TabButton>
             </div>
+            <span className="flex-1" />
             <button
               type="button"
               onClick={close}
@@ -227,7 +296,16 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
             </button>
           </div>
 
-          {rule.isPending ? (
+          {tab === 'history' ? (
+            <div
+              id={`${tabsId}-panel`}
+              role="tabpanel"
+              aria-labelledby={`${tabsId}-history-tab`}
+              className="flex-1 overflow-y-auto bg-canvas px-4 py-4"
+            >
+              <PaymentRuleHistory pipelineId={pipelineId} />
+            </div>
+          ) : rule.isPending ? (
             <div className="grid flex-1 place-items-center bg-canvas">
               <Loader label="Loading the payment rule" />
             </div>
@@ -239,41 +317,64 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
               </Button>
             </div>
           ) : (
-            <form id={formId} onSubmit={submit} noValidate className="flex-1 overflow-y-auto bg-canvas px-4 py-4">
+            <form
+              id={formId}
+              onSubmit={submit}
+              noValidate
+              role="tabpanel"
+              aria-labelledby={`${tabsId}-rules-tab`}
+              className="flex-1 overflow-y-auto bg-canvas px-4 py-4"
+            >
               <p className="mb-4 text-label text-ink-2">
-                {existing
-                  ? `Every ${dealWord} in this pipeline is paid by this rule.`
-                  : `Set what each ${dealWord} in this pipeline pays. Without a rule, payments are recorded by hand.`}
+                {existing ? (
+                  <>
+                    Every {dealWord} in <span className="font-medium text-ink">{pipelineName}</span> is paid by this rule.
+                  </>
+                ) : (
+                  <>
+                    Set what each {dealWord} in <span className="font-medium text-ink">{pipelineName}</span> pays. Without
+                    a rule, payments are recorded by hand.
+                  </>
+                )}
               </p>
+              {existing ? (
+                <RuleView
+                  rule={existing}
+                  draft={draft}
+                  errors={errors}
+                  editing={editing}
+                  onEdit={() => setEditing(true)}
+                  set={set}
+                  formId={formId}
+                  summary={summary}
+                  error={error}
+                  busy={busy}
+                  onRemove={() => setConfirmingRemove(true)}
+                />
+              ) : (
               <div className="flex flex-col gap-4">
-                <div role="radiogroup" aria-label="Payment type" className="flex w-fit gap-1 rounded-xl bg-surface p-1.5 shadow-well">
-                  {(['recurring', 'one-time'] as const).map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      role="radio"
-                      aria-checked={draft.kind === kind}
-                      onClick={() => set('kind', kind)}
-                      className={`flex h-8 min-w-[6.5rem] items-center justify-center rounded-lg px-3 text-label transition-colors ${
-                        draft.kind === kind ? 'btn btn-primary' : 'font-medium text-ink-2 hover:bg-surface-hover hover:text-ink'
-                      }`}
-                    >
-                      {kind === 'recurring' ? 'Recurring' : 'One-time'}
-                    </button>
-                  ))}
+                {/* What it's for, with the type beside it (a select, like Method). */}
+                <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
+                  <FormField label="What it’s for" htmlFor={`${formId}-title`} error={errors.title}>
+                    <input
+                      id={`${formId}-title`}
+                      value={draft.title}
+                      maxLength={120}
+                      onChange={(event) => set('title', event.target.value)}
+                      placeholder={recurring ? 'Monthly retainer' : 'Setup fee'}
+                      aria-invalid={Boolean(errors.title)}
+                      className="field-input"
+                    />
+                  </FormField>
+                  <FormField label="Type" htmlFor={`${formId}-kind`}>
+                    <Select
+                      id={`${formId}-kind`}
+                      value={draft.kind}
+                      options={KIND_OPTIONS}
+                      onChange={(value) => set('kind', value)}
+                    />
+                  </FormField>
                 </div>
-
-                <FormField label="What it’s for" htmlFor={`${formId}-title`} error={errors.title}>
-                  <input
-                    id={`${formId}-title`}
-                    value={draft.title}
-                    maxLength={120}
-                    onChange={(event) => set('title', event.target.value)}
-                    placeholder={recurring ? 'Monthly retainer' : 'Setup fee'}
-                    aria-invalid={Boolean(errors.title)}
-                    className="field-input"
-                  />
-                </FormField>
 
                 <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
                   <FormField label="Amount (₹)" htmlFor={`${formId}-amount`} error={errors.amount}>
@@ -322,28 +423,15 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
                   </div>
                 )}
 
-                <div role="radiogroup" aria-label="Due dates" className="flex flex-col gap-2.5">
-                  <span className="text-label font-medium text-ink-2">Due dates</span>
-                  <AnchorOption
-                    selected={draft.anchor === 'deal_joined'}
-                    onSelect={() => set('anchor', 'deal_joined')}
-                    title={`From when each ${dealWord} joins`}
-                  >
-                    The first payment is due the day a {dealWord} enters this pipeline (not before the start date).
-                  </AnchorOption>
-                  <AnchorOption
-                    selected={draft.anchor === 'pipeline'}
-                    onSelect={() => set('anchor', 'pipeline')}
-                    title={`Same dates for every ${dealWord}`}
-                  >
-                    Everyone pays on the pipeline’s dates, from the start date, whenever they were added.
-                  </AnchorOption>
-                </div>
-
                 <FormField
-                  label={draft.anchor === 'pipeline' ? 'First payment due' : 'Start date'}
+                  label={recurring ? 'Cycle starts' : 'Due from'}
                   htmlFor={`${formId}-start`}
                   error={errors.startDate}
+                  hint={
+                    recurring
+                      ? `Every ${dealWord}, including those already in the pipeline, pays on the same dates from here.`
+                      : `${dealWord[0].toUpperCase()}${dealWord.slice(1)}s already in the pipeline are due on this date. Those that join later are due the day they join.`
+                  }
                 >
                   <input
                     id={`${formId}-start`}
@@ -366,64 +454,30 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
                   />
                 </FormField>
 
-                {previewReady && (
-                  <section aria-label="Summary" className="rounded-xl bg-surface p-3.5 shadow-lift">
-                    <p className="text-body font-semibold text-ink tabular-nums">
-                      {formatMoney(amount)}
-                      {recurring ? ` × ${count} = ${formatMoney(amount * count)}` : ' once'}
-                    </p>
-                    <p className="mt-1 text-label text-ink-2">
-                      {draft.anchor === 'pipeline' ? (
-                        <>
-                          Due {formatDay(draft.startDate)}
-                          {recurring && (
-                            <>
-                              , {formatDay(addDays(draft.startDate, days))}
-                              {count > 2 && <>, {formatDay(addDays(draft.startDate, days * 2))}</>}
-                              {count > 3 && ' …'} until {formatDay(addDays(draft.startDate, days * (count - 1)))}
-                            </>
-                          )}
-                          .
-                        </>
-                      ) : recurring ? (
-                        `Due when a ${dealWord} joins, then every ${days} day${days === 1 ? '' : 's'}, ${count} times.`
-                      ) : (
-                        `Due when a ${dealWord} joins.`
-                      )}
-                    </p>
-                  </section>
-                )}
+                {summary}
 
-                {existing && (
-                  <p className="flex items-start gap-2 text-caption text-ink-3">
-                    <Info size={14} strokeWidth={2} aria-hidden className="mt-0.5 shrink-0" />
-                    Once payments are recorded, changing the amount, method or dates starts a new rule. Recorded
-                    payments keep what they were.
-                  </p>
-                )}
                 <FormError message={error} />
               </div>
+              )}
             </form>
           )}
 
-          {rule.isSuccess && (
-            <div className="flex items-center gap-2 border-t border-line bg-canvas/60 px-4 py-3">
-              {existing && (
-                <Button
-                  variant="secondary"
-                  className="mr-auto text-danger"
-                  onClick={() => setConfirmingRemove(true)}
-                  disabled={busy}
-                >
-                  Remove rule
+          {tab === 'rules' && rule.isSuccess && (
+            <div className="flex items-center justify-end gap-2 border-t border-line bg-canvas/60 px-4 py-3">
+              {existing && !editing ? (
+                <Button variant="secondary" onClick={close}>
+                  Close
                 </Button>
+              ) : (
+                <>
+                  <Button variant="secondary" onClick={existing ? cancelEdit : close} disabled={busy}>
+                    Cancel
+                  </Button>
+                  <Button variant="primary" type="submit" form={formId} loading={busy}>
+                    {existing ? 'Save' : 'Add rule'}
+                  </Button>
+                </>
               )}
-              <Button variant="secondary" onClick={close} disabled={busy} className={existing ? '' : 'ml-auto'}>
-                Cancel
-              </Button>
-              <Button variant="primary" type="submit" form={formId} loading={busy}>
-                {existing ? 'Save rule' : 'Add rule'}
-              </Button>
             </div>
           )}
         </div>
@@ -434,10 +488,10 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
         tone="danger"
         icon={null}
         width="compact"
-        title="Remove the payment rule?"
-        description={`${pipelineName} will have no payment rule: payments are then recorded by hand, and cards show no payment status. Payments already recorded stay in the ledger.`}
-        confirmLabel="Remove rule"
-        pendingLabel="Removing…"
+        title="End the payment rule?"
+        description={`${pipelineName} will have no payment rule until you add one. Payments already recorded stay in the ledger, and History keeps a download of them.`}
+        confirmLabel="End rule"
+        pendingLabel="Ending…"
         onConfirm={async () => {
           await archivePaymentRule(pipelineId)
           await refresh()
@@ -448,34 +502,109 @@ export function PaymentRuleDrawer({ open, onOpenChange, pipelineId, pipelineName
   )
 }
 
-function AnchorOption({
-  selected,
-  onSelect,
-  title,
-  children,
+/**
+ * A saved rule, read-only: its terms can't change (remove it and add a new one
+ * for that). The pen unlocks what it's for and the remarks. Removing sits in a
+ * danger-zone card at the end, not in the footer.
+ */
+function RuleView({
+  rule,
+  draft,
+  errors,
+  editing,
+  onEdit,
+  set,
+  formId,
+  summary,
+  error,
+  busy,
+  onRemove,
 }: {
-  selected: boolean
-  onSelect: () => void
-  title: string
-  children: ReactNode
+  rule: PaymentRule
+  draft: Draft
+  errors: Errors
+  editing: boolean
+  onEdit: () => void
+  set: <K extends keyof Draft>(field: K, value: Draft[K]) => void
+  formId: string
+  summary: ReactNode
+  error: string | null
+  busy: boolean
+  onRemove: () => void
 }) {
+  const recurring = rule.cycleCount > 1
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={`flex w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition-shadow duration-press ${
-        selected ? 'bg-surface shadow-lift ring-2 ring-secondary' : 'bg-surface ring-1 ring-line hover:bg-surface-hover/50'
-      }`}
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-body font-semibold text-ink">{title}</span>
-        <span className="mt-0.5 block text-caption text-ink-3">{children}</span>
-      </span>
-      <span className="mt-0.5">
-        <RadioDot checked={selected} />
-      </span>
-    </button>
+    <div className="flex flex-col gap-4">
+      <section aria-labelledby={`${formId}-rule`} className="overflow-hidden rounded-xl bg-surface shadow-lift">
+        <div className="flex items-center border-b border-line bg-canvas/50 py-1 pr-1.5 pl-3.5">
+          <h3 id={`${formId}-rule`} className="flex-1 py-1 text-caption font-semibold text-ink-2">
+            Payment rule
+          </h3>
+          {!editing && (
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label="Edit what it’s for and remarks"
+              title="Edit what it’s for and remarks"
+              className="grid size-7 cursor-pointer place-items-center rounded-md text-ink-3 hover:bg-surface-hover hover:text-ink"
+            >
+              <Pencil size={14} strokeWidth={2} aria-hidden />
+            </button>
+          )}
+        </div>
+        <dl className="divide-y divide-line">
+          <Detail label="For">
+            {editing ? (
+              <>
+                <input
+                  id={`${formId}-title`}
+                  aria-label="What it’s for"
+                  value={draft.title}
+                  maxLength={120}
+                  autoFocus
+                  onChange={(event) => set('title', event.target.value)}
+                  aria-invalid={Boolean(errors.title)}
+                  className="field-input"
+                />
+                {errors.title && <p className="mt-1 text-caption text-danger">{errors.title}</p>}
+              </>
+            ) : (
+              rule.title
+            )}
+          </Detail>
+          <Detail label="Type">{recurring ? 'Recurring' : 'One-time'}</Detail>
+          <Detail label="Amount">
+            <span className="tabular-nums">{formatMoney(rule.amount)}</span>
+          </Detail>
+          <Detail label="Method">{METHOD_LABEL[rule.method]}</Detail>
+          {recurring && <Detail label="Schedule">{describeSchedule(rule)}</Detail>}
+          <Detail label={recurring ? 'Cycle starts' : 'Due from'}>
+            <span className="tabular-nums">{formatDay(rule.startDate)}</span>
+          </Detail>
+          <Detail label="Remarks">
+            {editing ? (
+              <textarea
+                id={`${formId}-remarks`}
+                aria-label="Remarks"
+                rows={3}
+                maxLength={1000}
+                value={draft.remarks}
+                onChange={(event) => set('remarks', event.target.value)}
+                className="field-input h-auto min-h-20 resize-y py-2 leading-6"
+              />
+            ) : rule.remarks ? (
+              <span className="whitespace-pre-wrap">{rule.remarks}</span>
+            ) : (
+              <Muted>None</Muted>
+            )}
+          </Detail>
+        </dl>
+      </section>
+
+      {summary}
+      <FormError message={error} />
+
+      {!editing && <EndRuleCard onEnd={onRemove} disabled={busy} />}
+    </div>
   )
 }

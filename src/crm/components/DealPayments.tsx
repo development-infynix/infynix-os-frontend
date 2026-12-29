@@ -5,9 +5,11 @@ import { Button } from '@/components/Button'
 import { Detail, Panel } from '@/components/DetailPanel'
 import { FormError, FormField } from '@/components/FormField'
 import { Loader } from '@/components/Loader'
+import { Pagination } from '@/components/Pagination'
 import { Select } from '@/components/Select'
 import { ApiError } from '@/lib/api'
 import {
+  CYCLE_PAGE_SIZE,
   dealPaymentsQuery,
   describeSchedule,
   formatDay,
@@ -45,6 +47,7 @@ export function DealPaymentRecorder({
   canRecord,
   onRecorded,
   onCancel,
+  embedded = false,
 }: {
   dealId: string
   canRecord: boolean
@@ -52,8 +55,13 @@ export function DealPaymentRecorder({
   onRecorded: () => void
   /** Cancel on the hand-typed form. */
   onCancel: () => void
+  /** Inside the deal drawer's next-steps card: no panels of its own, just rows. */
+  embedded?: boolean
 }) {
-  const query = useQuery(dealPaymentsQuery(dealId))
+  // Undefined until a page is picked: the server opens on the page with the first unpaid cycle.
+  const [cyclePage, setCyclePage] = useState<number | undefined>(undefined)
+  const query = useQuery(dealPaymentsQuery(dealId, cyclePage))
+  const paging = query.isFetching && query.isPlaceholderData
 
   if (query.isPending) {
     return (
@@ -75,8 +83,39 @@ export function DealPaymentRecorder({
     )
   }
   const data = query.data
+  if (embedded) {
+    return data.rule ? (
+      <RuleSchedule
+        data={data}
+        rule={data.rule}
+        dealId={dealId}
+        canRecord={canRecord}
+        onRecorded={onRecorded}
+        onPage={setCyclePage}
+        paging={paging}
+        embedded
+      />
+    ) : (
+      <>
+        <p className="border-b border-line px-3.5 py-2.5 text-caption text-ink-3">
+          This pipeline has no payment rule, so the payment is typed in.
+        </p>
+        <div className="px-3.5 py-3">
+          <RecordForm dealId={dealId} rule={null} today={data.today} onDone={onRecorded} onCancel={onCancel} />
+        </div>
+      </>
+    )
+  }
   return data.rule ? (
-    <RuleSchedule data={data} rule={data.rule} dealId={dealId} canRecord={canRecord} onRecorded={onRecorded} />
+    <RuleSchedule
+      data={data}
+      rule={data.rule}
+      dealId={dealId}
+      canRecord={canRecord}
+      onRecorded={onRecorded}
+      onPage={setCyclePage}
+      paging={paging}
+    />
   ) : (
     <Panel title="Record a payment" plain>
       <p className="border-b border-line px-3.5 py-2.5 text-caption text-ink-3">
@@ -101,16 +140,75 @@ function RuleSchedule({
   dealId,
   canRecord,
   onRecorded,
+  onPage,
+  paging,
+  embedded = false,
 }: {
   data: DealPaymentsData
   rule: PaymentRule
   dealId: string
   canRecord: boolean
   onRecorded: () => void
+  onPage: (page: number) => void
+  /** While another page of cycles loads. */
+  paging: boolean
+  embedded?: boolean
 }) {
   // The first unpaid cycle opens ready to record; another can be picked instead (early is fine).
   const [recording, setRecording] = useState<number | null>(canRecord ? data.nextCycleNo : null)
-  const paid = data.cycles.filter((cycle) => cycle.paymentId).length
+  const paid = data.paidCount
+  const cycles = (
+    <>
+    <ol aria-busy={paging} className={`divide-y divide-line transition-opacity ${paging ? 'opacity-50' : ''}`}>
+      {data.cycles.map((cycle) => (
+        <CycleRow
+          key={cycle.cycleNo}
+          cycle={cycle}
+          rule={rule}
+          today={data.today}
+          next={cycle.cycleNo === data.nextCycleNo}
+          canRecord={canRecord && recording !== cycle.cycleNo}
+          recording={recording === cycle.cycleNo}
+          onRecord={() => setRecording(cycle.cycleNo)}
+          onCancel={() => setRecording(null)}
+          onRecorded={onRecorded}
+          dealId={dealId}
+        />
+      ))}
+    </ol>
+    {data.cyclePages > 1 && (
+      <Pagination
+        page={data.cyclePage}
+        totalPages={data.cyclePages}
+        total={rule.cycleCount}
+        pageSize={CYCLE_PAGE_SIZE}
+        onPageChange={onPage}
+        busy={paging}
+        noun="payments"
+        className="border-t border-line bg-canvas/50 px-3.5 py-2"
+      />
+    )}
+    </>
+  )
+  if (embedded) {
+    // One summary line for the rule, then its cycles.
+    return (
+      <>
+        <div className="border-b border-line px-3.5 py-2.5">
+          <p className="flex flex-wrap items-center gap-x-2 text-label text-ink-2">
+            <span className="font-medium text-ink">{rule.title}</span>
+            <span className="tabular-nums">· {formatMoney(rule.amount)}</span>
+            <span>· {describeSchedule(rule)}</span>
+          </p>
+          {/* No status chip here: each cycle below already says paid, due or overdue. */}
+          <p className="mt-0.5 text-caption text-ink-3 tabular-nums">
+            {paid} of {rule.cycleCount} paid · {formatMoney(data.totalReceived)} received
+          </p>
+        </div>
+        {cycles}
+      </>
+    )
+  }
   return (
     <>
       <Panel title="Payment rule">
@@ -138,23 +236,7 @@ function RuleSchedule({
       </Panel>
 
       <Panel title={rule.cycleCount === 1 ? 'Payment' : 'Schedule'} plain>
-        <ol className="divide-y divide-line">
-          {data.cycles.map((cycle) => (
-            <CycleRow
-              key={cycle.cycleNo}
-              cycle={cycle}
-              rule={rule}
-              today={data.today}
-              next={cycle.cycleNo === data.nextCycleNo}
-              canRecord={canRecord && recording !== cycle.cycleNo}
-              recording={recording === cycle.cycleNo}
-              onRecord={() => setRecording(cycle.cycleNo)}
-              onCancel={() => setRecording(null)}
-              onRecorded={onRecorded}
-              dealId={dealId}
-            />
-          ))}
-        </ol>
+        {cycles}
       </Panel>
     </>
   )

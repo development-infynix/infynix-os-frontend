@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { IndianRupee, Search, X } from 'lucide-react'
-import { useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/Button'
 import { Loader } from '@/components/Loader'
 import { Pagination } from '@/components/Pagination'
@@ -18,11 +18,13 @@ import {
   paymentRulesQuery,
   type LedgerFilters,
   type Payment,
+  type PaymentRuleSummary,
 } from '@/lib/payments'
 import { PaymentDateMenu } from '../components/PaymentDateMenu'
 import { PaymentDetailsDrawer } from '../components/PaymentDetailsDrawer'
 import { PaymentFilterMenu } from '../components/PaymentFilterMenu'
 import { PaymentsEmpty } from '../components/PaymentsEmpty'
+import { RuleDetailsDrawer } from '../components/RuleDetailsDrawer'
 import { SearchPaymentsDialog } from '../components/SearchPaymentsDialog'
 
 type Tab = 'ledger' | 'rules'
@@ -126,7 +128,7 @@ export function PaymentsPage() {
               className="w-32"
               options={[
                 { value: 'active', label: 'In use' },
-                { value: 'archived', label: 'Archived' },
+                { value: 'archived', label: 'Ended' },
               ]}
             />
           )}
@@ -322,12 +324,24 @@ function PaymentTile() {
   )
 }
 
-/** The Rules tab: the same panel, table and phone cards as the ledger. */
+/** One label/value line on a rule card. */
+function RuleFact({ label, children }: { label: string; children: ReactNode }) {
+  // Spans: the card is a button, which holds inline content only.
+  return (
+    <span className="flex gap-2">
+      <span className="w-16 shrink-0 text-ink-3">{label}</span>
+      <span className="min-w-0 truncate text-ink-2 tabular-nums">{children}</span>
+    </span>
+  )
+}
+
+/** The Rules tab: one card per rule (no table), in the ledger's panel. */
 function RulesPanel({ id, labelledBy, status }: { id: string; labelledBy: string; status: 'active' | 'archived' }) {
   const rules = useQuery(paymentRulesQuery(status))
-  const empty = !rules.data || rules.data.length === 0
+  const [viewing, setViewing] = useState<PaymentRuleSummary | null>(null)
   return (
-    <div id={id} role="tabpanel" aria-labelledby={labelledBy} className={panelClass(empty)}>
+    // Cards sit on the canvas: never the table's surface.
+    <div id={id} role="tabpanel" aria-labelledby={labelledBy} className={panelClass(true)}>
       {rules.isPending ? (
         <div className="grid flex-1 place-items-center">
           <Loader label="Loading rules" />
@@ -343,71 +357,59 @@ function RulesPanel({ id, labelledBy, status }: { id: string; labelledBy: string
         </div>
       ) : rules.data.length === 0 ? (
         <PaymentsEmpty
-          title={status === 'active' ? 'No payment rules yet' : 'No archived rules'}
+          title={status === 'active' ? 'No payment rules yet' : 'No ended rules'}
           description={
             status === 'active'
               ? 'Set one in Pipeline › Actions › Payment actions. Without a rule, payments are recorded by hand.'
-              : 'Rules you remove or replace show here.'
+              : 'Rules you end show here.'
           }
         />
       ) : (
-        <>
-          <ul className="flex flex-col gap-3 pb-20 sm:hidden">
-            {rules.data.map((rule) => (
-              <li key={rule.id} className="rounded-xl bg-surface p-4 shadow-lift">
-                <div className="flex items-start gap-3">
-                  <PaymentTile />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-ink">{rule.title}</p>
-                    <p className="truncate text-caption text-ink-3">{rule.pipelineName}</p>
-                  </div>
-                  <span className="shrink-0 font-semibold text-ink tabular-nums">{formatMoney(rule.amount)}</span>
-                </div>
-                <p className="mt-3 border-t border-line pt-3 text-caption text-ink-3 tabular-nums">
-                  {describeSchedule(rule)} · {formatMoney(rule.totalReceived)} received
-                </p>
-              </li>
-            ))}
-          </ul>
-          <div className="hidden min-h-0 flex-1 overflow-y-auto overscroll-contain sm:block">
-            <table className="w-full table-fixed text-left text-body">
-              <thead className="sticky top-0 z-10 bg-surface text-caption font-medium text-ink-3">
-                <tr className="bg-canvas/60 shadow-[inset_0_-1px_0_var(--line-strong)]">
-                  <th scope="col" className={`w-[20%] ${TH}`}>Pipeline</th>
-                  <th scope="col" className={`w-[22%] ${TH}`}>For</th>
-                  <th scope="col" className={`w-[12%] ${TH} text-right`}>Amount</th>
-                  <th scope="col" className={`w-[16%] ${TH}`}>Schedule</th>
-                  <th scope="col" className={`w-[14%] ${TH}`}>Due dates</th>
-                  <th scope="col" className={`w-[16%] ${TH} text-right`}>Received</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rules.data.map((rule) => (
-                  <tr key={rule.id} className="border-b border-line">
-                    <td className="max-w-0 px-4 py-3">
-                      <p className="truncate font-medium text-ink">{rule.pipelineName}</p>
-                    </td>
-                    <td className="max-w-0 px-4 py-3">
-                      <p className="truncate text-ink-2">{rule.title}</p>
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold whitespace-nowrap text-ink tabular-nums">
-                      {formatMoney(rule.amount)}
-                    </td>
-                    <td className="px-4 py-3 text-label whitespace-nowrap text-ink-2 tabular-nums">{describeSchedule(rule)}</td>
-                    <td className="px-4 py-3 text-label whitespace-nowrap text-ink-2 tabular-nums">
-                      {rule.anchor === 'pipeline' ? `From ${formatDay(rule.startDate)}` : 'From joining'}
-                    </td>
-                    <td className="px-4 py-3 text-right text-label whitespace-nowrap text-ink-2 tabular-nums">
-                      {formatMoney(rule.totalReceived)}
-                      <span className="text-ink-3"> · {rule.paymentCount}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        // A card per rule on every screen: one per row on phones, a grid from tablets up.
+        <ul className="grid gap-3 pb-20 sm:grid-cols-2 sm:pb-0 xl:grid-cols-3">
+          {rules.data.map((rule) => (
+            <li key={rule.id} className="flex">
+              {/* The whole card opens the rule's details. */}
+              <button
+                type="button"
+                onClick={() => setViewing(rule)}
+                aria-haspopup="dialog"
+                aria-label={`Open the payment rule ${rule.title}, ${rule.pipelineName}`}
+                className="card-3d flex w-full cursor-pointer flex-col gap-3 rounded-xl bg-surface p-4 text-left shadow-lift"
+              >
+              <span className="flex items-start gap-3">
+                <PaymentTile />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-ink" title={rule.title}>
+                    {rule.title}
+                  </span>
+                  <span className="block truncate text-caption text-ink-3">{rule.pipelineName}</span>
+                </span>
+                <span className="shrink-0 font-semibold text-ink tabular-nums">{formatMoney(rule.amount)}</span>
+              </span>
+              <span className="flex flex-col gap-1.5 text-label">
+                <RuleFact label="Schedule">{describeSchedule(rule)}</RuleFact>
+                <RuleFact label="Due">
+                  {rule.anchor === 'pipeline'
+                    ? `From ${formatDay(rule.startDate)}`
+                    : `From ${formatDay(rule.startDate)} or on joining`}
+                </RuleFact>
+                <RuleFact label="Method">{METHOD_LABEL[rule.method]}</RuleFact>
+              </span>
+              <span className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3 text-caption text-ink-3 tabular-nums">
+                <span>
+                  {rule.paymentCount} {rule.paymentCount === 1 ? 'payment' : 'payments'}
+                </span>
+                <span>
+                  <span className="font-semibold text-ink">{formatMoney(rule.totalReceived)}</span> received
+                </span>
+              </span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+      <RuleDetailsDrawer rule={viewing} onClose={() => setViewing(null)} />
     </div>
   )
 }

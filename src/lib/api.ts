@@ -79,3 +79,29 @@ export function apiUpload<T>(
     xhr.send(form)
   })
 }
+
+/**
+ * Downloads a file from the API (e.g. a CSV export) with the session cookie
+ * and saves it as `filename`. Errors come back as ApiError, like `api()`.
+ */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, { credentials: 'include' })
+  } catch {
+    throw new ApiError(0, "Can't reach the Infynix server. Check your connection and try again.")
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    const message = Array.isArray(body.message) ? body.message[0] : body.message
+    throw new ApiError(res.status, message ?? res.statusText, body.errorCode, body)
+  }
+  const url = URL.createObjectURL(await res.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

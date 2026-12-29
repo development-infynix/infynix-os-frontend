@@ -234,10 +234,12 @@ export function ClientsPage() {
           role={canImport ? 'tabpanel' : undefined}
           aria-labelledby={canImport ? clientsTabId : undefined}
           /* The surface, rounding and shadow belong to the table. With nothing
-             to list they come off, so the empty state sits on the canvas
-             instead of inside a container pretending to be a table. */
+             to list, or while loading, they come off, so the empty state and the
+             loader sit on the canvas instead of inside a container pretending to be a table. */
           className={`mt-4 flex flex-col sm:min-h-72 sm:flex-1 ${
-            panelIsEmpty ? 'min-h-[60vh]' : 'min-h-[70vh] sm:overflow-hidden sm:rounded-xl sm:bg-surface sm:shadow-lift'
+            panelIsEmpty || isPending || busy
+            ? 'min-h-[60vh]'
+            : 'min-h-[70vh] sm:overflow-hidden sm:rounded-xl sm:bg-surface sm:shadow-lift'
           }`}
         >
           {/* Phones: one card per client. Tablet and up: one panel holding the table. */}
