@@ -21,7 +21,7 @@ import { Route as AuthedCompaniesRouteImport } from './routes/_authed/companies'
 import { Route as AuthedCrmRouteImport } from './routes/_authed/crm'
 import { Route as AuthedInvoicesRouteImport } from './routes/_authed/invoices'
 import { Route as AuthedMediaRouteImport } from './routes/_authed/media'
-import { Route as AuthedPaymentsRouteImport } from './routes/_authed/payments'
+import { Route as AuthedPaymentsBudgetRouteImport } from './routes/_authed/payments-budget'
 import { Route as AuthedProjectManagementRouteImport } from './routes/_authed/project-management'
 import { Route as AuthedReportsRouteImport } from './routes/_authed/reports'
 import { Route as AuthedAdminIndexRouteImport } from './routes/_authed/admin/index'
@@ -86,9 +86,9 @@ const AuthedMediaRoute = AuthedMediaRouteImport.update({
   path: '/media',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedPaymentsRoute = AuthedPaymentsRouteImport.update({
-  id: '/payments',
-  path: '/payments',
+const AuthedPaymentsBudgetRoute = AuthedPaymentsBudgetRouteImport.update({
+  id: '/payments-budget',
+  path: '/payments-budget',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedProjectManagementRoute = AuthedProjectManagementRouteImport.update({
@@ -124,7 +124,7 @@ export interface FileRoutesByFullPath {
   '/crm': typeof AuthedCrmRoute
   '/invoices': typeof AuthedInvoicesRoute
   '/media': typeof AuthedMediaRoute
-  '/payments': typeof AuthedPaymentsRoute
+  '/payments-budget': typeof AuthedPaymentsBudgetRoute
   '/project-management': typeof AuthedProjectManagementRoute
   '/reports': typeof AuthedReportsRoute
   '/admin/users': typeof AuthedAdminUsersRoute
@@ -140,7 +140,7 @@ export interface FileRoutesByTo {
   '/crm': typeof AuthedCrmRoute
   '/invoices': typeof AuthedInvoicesRoute
   '/media': typeof AuthedMediaRoute
-  '/payments': typeof AuthedPaymentsRoute
+  '/payments-budget': typeof AuthedPaymentsBudgetRoute
   '/project-management': typeof AuthedProjectManagementRoute
   '/reports': typeof AuthedReportsRoute
   '/': typeof AuthedIndexRoute
@@ -160,7 +160,7 @@ export interface FileRoutesById {
   '/_authed/crm': typeof AuthedCrmRoute
   '/_authed/invoices': typeof AuthedInvoicesRoute
   '/_authed/media': typeof AuthedMediaRoute
-  '/_authed/payments': typeof AuthedPaymentsRoute
+  '/_authed/payments-budget': typeof AuthedPaymentsBudgetRoute
   '/_authed/project-management': typeof AuthedProjectManagementRoute
   '/_authed/reports': typeof AuthedReportsRoute
   '/_authed/': typeof AuthedIndexRoute
@@ -181,7 +181,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/invoices'
     | '/media'
-    | '/payments'
+    | '/payments-budget'
     | '/project-management'
     | '/reports'
     | '/admin/users'
@@ -197,7 +197,7 @@ export interface FileRouteTypes {
     | '/crm'
     | '/invoices'
     | '/media'
-    | '/payments'
+    | '/payments-budget'
     | '/project-management'
     | '/reports'
     | '/'
@@ -216,7 +216,7 @@ export interface FileRouteTypes {
     | '/_authed/crm'
     | '/_authed/invoices'
     | '/_authed/media'
-    | '/_authed/payments'
+    | '/_authed/payments-budget'
     | '/_authed/project-management'
     | '/_authed/reports'
     | '/_authed/'
@@ -317,11 +317,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedMediaRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/payments': {
-      id: '/_authed/payments'
-      path: '/payments'
-      fullPath: '/payments'
-      preLoaderRoute: typeof AuthedPaymentsRouteImport
+    '/_authed/payments-budget': {
+      id: '/_authed/payments-budget'
+      path: '/payments-budget'
+      fullPath: '/payments-budget'
+      preLoaderRoute: typeof AuthedPaymentsBudgetRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/project-management': {
@@ -377,7 +377,7 @@ interface AuthedRouteChildren {
   AuthedCrmRoute: typeof AuthedCrmRoute
   AuthedInvoicesRoute: typeof AuthedInvoicesRoute
   AuthedMediaRoute: typeof AuthedMediaRoute
-  AuthedPaymentsRoute: typeof AuthedPaymentsRoute
+  AuthedPaymentsBudgetRoute: typeof AuthedPaymentsBudgetRoute
   AuthedProjectManagementRoute: typeof AuthedProjectManagementRoute
   AuthedReportsRoute: typeof AuthedReportsRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
@@ -391,7 +391,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCrmRoute: AuthedCrmRoute,
   AuthedInvoicesRoute: AuthedInvoicesRoute,
   AuthedMediaRoute: AuthedMediaRoute,
-  AuthedPaymentsRoute: AuthedPaymentsRoute,
+  AuthedPaymentsBudgetRoute: AuthedPaymentsBudgetRoute,
   AuthedProjectManagementRoute: AuthedProjectManagementRoute,
   AuthedReportsRoute: AuthedReportsRoute,
   AuthedIndexRoute: AuthedIndexRoute,
