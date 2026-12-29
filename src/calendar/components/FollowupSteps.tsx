@@ -25,6 +25,8 @@ type Tone = 'primary' | 'neutral' | 'danger'
 
 const STEPS: Record<FollowupAction, { label: string; heading: string; tone: Tone }> = {
   complete: { label: 'Complete', heading: 'Mark complete', tone: 'primary' },
+  no_answer: { label: 'No answer', heading: 'No one answered: it goes for approval', tone: 'neutral' },
+  cancel_no_answer: { label: 'Cancel follow-up', heading: 'Cancel instead of approving the No answer', tone: 'danger' },
   approve: { label: 'Approve', heading: 'Approve: it goes to the deal’s History', tone: 'primary' },
   reschedule: { label: 'Reschedule', heading: 'Reschedule', tone: 'primary' },
   reopen: { label: 'Reopen', heading: 'Reopen', tone: 'neutral' },

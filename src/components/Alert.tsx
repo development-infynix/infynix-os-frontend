@@ -146,7 +146,7 @@ export function AlertDialog({
             {shownIcon}
           </span>
         )}
-        <div className="min-w-0 pt-1">
+        <div className="min-w-0 flex-1 pt-1">
           <h2
             id={titleId}
             className={`font-semibold tracking-title ${

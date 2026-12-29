@@ -38,6 +38,8 @@ import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
 import { dealFollowupsQuery } from '@/calendar/api'
 import type { CrmDeal, CrmStage } from '../types'
+import { DealStatusPicker } from './DealStatusPicker'
+import { isClosed } from '@/lib/dealStatus'
 import { DealActiveFollowup, DealFollowupCreator } from './DealFollowupCreator'
 import { DealHistory } from './DealHistory'
 import { DealPaymentRecorder } from './DealPayments'
@@ -216,7 +218,7 @@ export function DealDetailsDrawer({
                             key: 'followup',
                             label: 'Schedule follow-up',
                             icon: PhoneCall,
-                            disabled: !followups.isSuccess || followups.data.length > 0,
+                            disabled: !followups.isSuccess || followups.data.length > 0 || isClosed(shown?.status),
                             hint:
                               followups.isSuccess && followups.data.length > 0
                                 ? `This ${noun.toLowerCase()} already has a follow-up`
@@ -304,6 +306,9 @@ export function DealDetailsDrawer({
                   <Detail label="Owner">
                     <OwnerPicker deal={shown} canManage={canManage && !gone} />
                   </Detail>
+                  <Detail label="Status">
+                    <DealStatusPicker deal={shown} disabled={gone} />
+                  </Detail>
                   <Detail label="Added">
                     <span className="tabular-nums">{dateFormat.format(new Date(shown.addedAt))}</span>
                   </Detail>
@@ -342,7 +347,8 @@ export function DealDetailsDrawer({
                     pipelineName={pipelineName}
                     noun={noun}
                     canFollowup={canFollowup}
-                    hasActiveFollowup={!followups.isSuccess || followups.data.length > 0}
+                    // A closed deal takes no follow-ups until it's reopened.
+                    hasActiveFollowup={!followups.isSuccess || followups.data.length > 0 || isClosed(shown.status)}
                     canRecordPayments={canRecordPayments}
                     open={nextStep}
                     onOpenChange={setNextStep}

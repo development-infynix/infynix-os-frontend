@@ -6,6 +6,8 @@ import type {
   CrmDealHistoryPage,
   CrmPipeline,
   CrmStage,
+  DealStatus,
+  DealStatusChoice,
   PipelineKind,
 } from '@/crm/types'
 import { ApiError, api } from './api'
@@ -269,6 +271,10 @@ export interface AssignmentPerson {
 export interface AssignmentOverview {
   rule: AssignmentRule
   singleUserId: string | null
+  /** Deal permissions: statuses (and `reopen`) assignees may choose; a missing key is on. */
+  statusPermissions: Partial<Record<DealStatusChoice, boolean>>
+  /** Stale: days without activity before a deal shows Stale; null = off. */
+  staleDays: number | null
   total: number
   assigned: number
   bySource: SourceCounts
@@ -456,6 +462,24 @@ export const crmDealHistoryQuery = (dealId: string, filter: DealHistoryFilter = 
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: Boolean(dealId),
+  })
+
+/** Chooses a deal's status by hand, or `reopen` for a closed deal (backend crm-statuses.md). */
+export const setCrmDealStatus = (dealId: string, status: DealStatusChoice, reason?: string) =>
+  api<{ status: DealStatus; statusReason: string | null }>(`/crm/deals/${dealId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify(reason ? { status, reason } : { status }),
+  })
+
+/** Deal assign tab: the status toggles for assignees, and Stale days (null = off). */
+export const saveCrmStatusSettings = (
+  pipelineId: string,
+  statusPermissions: Partial<Record<DealStatusChoice, boolean>>,
+  staleDays: number | null,
+) =>
+  api<AssignmentOverview>(`/crm/pipelines/${pipelineId}/status-settings`, {
+    method: 'PUT',
+    body: JSON.stringify({ statusPermissions, staleDays }),
   })
 
 /** Replaces a deal's remarks (null clears them); the old text goes into its history. */

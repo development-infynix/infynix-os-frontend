@@ -606,6 +606,9 @@ export function FollowupResult({ event }: { event: CalendarEvent }) {
       </p>
     </Panel>
   )
+  if (status === 'completed' && event.outcome === 'no_answer') {
+    return box('Outcome: No answer', event.completionRemarks, 'No one answered.')
+  }
   if (status === 'completed' && event.completionRemarks) return box('Outcome', event.completionRemarks)
   if (status === 'failed') return box('Why it failed', event.failedReason, 'Not given yet')
   if (status === 'request_cancelation') return box('Asked to cancel', event.cancelReason, 'No reason given')

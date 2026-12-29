@@ -14,7 +14,29 @@ export interface CrmPipeline {
   kind: PipelineKind
   position: number
   stages: CrmStage[]
+  /** Statuses (and `reopen`) a deal's assignee may choose by hand; a missing key is on. */
+  statusPermissions?: Partial<Record<DealStatusChoice, boolean>>
+  /** A deal with no activity for this many days shows Stale; null = off. */
+  staleDays?: number | null
 }
+
+/** A deal's stored status (backend docs/crm-statuses.md). */
+export type DealStatus =
+  | 'new'
+  | 'active'
+  | 'no_answer'
+  | 'on_hold'
+  | 'qualified'
+  | 'won'
+  | 'lost'
+  | 'disqualified'
+  | 'reopened'
+
+/** What a card shows: the stored status, or while a follow-up is open, its state. */
+export type DealStatusShown = DealStatus | 'followup' | 'missed' | 'to_approve'
+
+/** What can be chosen by hand, and `reopen` for a closed deal. */
+export type DealStatusChoice = 'active' | 'on_hold' | 'qualified' | 'won' | 'lost' | 'disqualified' | 'reopen'
 
 /** One client's deal in a pipeline: what a kanban card shows. */
 /** A card's active follow-up: its status (failed once its time has passed) and when it's due. */
@@ -55,6 +77,12 @@ export interface CrmDeal {
   followup?: CrmDealFollowupBadge | null
   /** Under the pipeline's payment rule: paid, due soon or due; null with no rule (backend docs/payments-module.md). */
   paymentStatus?: 'paid' | 'pending' | 'due' | null
+  /** The stored status; while `followup` is set the card shows the follow-up's state instead. */
+  status?: DealStatus
+  /** Why it was lost, disqualified or reopened. */
+  statusReason?: string | null
+  /** No activity for the pipeline's Stale days (never for closed deals). */
+  stale?: boolean
   /** Only on the single-deal fetch (the drawer): the latest remarks. */
   remarks?: string | null
   /** Only on the single-deal fetch: the deal this one was copied from, while it exists. */
@@ -105,6 +133,8 @@ export interface CrmDealLog {
     | 'followup_approved'
     | 'payment_recorded'
     | 'payment_voided'
+    /** A status chosen by hand: `from`/`to` are statuses, with the reason. */
+    | 'status_changed'
     /** Not stored: the server works it out from the rule (a payment not paid by its due date). */
     | 'payment_overdue'
   actorId: string | null
@@ -141,6 +171,8 @@ export interface CrmDealLog {
     notes?: string | null
     remarks?: string | null
     reason?: string | null
+    /** On follow-up entries: 'no_answer' when the assignee reported no one answered. */
+    outcome?: 'no_answer' | null
     /** On `followup_edited`: which of title / notes changed. */
     fields?: string[]
     /** On `followup_moved_away` / `followup_moved_here`: the other deal's client. */

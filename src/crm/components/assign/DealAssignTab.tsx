@@ -23,6 +23,7 @@ import {
 import type { AssignmentRule } from '../../types'
 import { RadioDot } from '../StagePicker'
 import { RULE_LABEL, RULES } from './rules'
+import { StatusSettings } from './StatusSettings'
 
 const number = new Intl.NumberFormat()
 
@@ -340,6 +341,8 @@ export function DealAssignTab({
           </section>
         )
       })}
+
+      <StatusSettings pipelineId={pipelineId} data={data} canManage={canManage} />
 
       {!canManage && <p className="px-1 text-caption text-ink-3">Only the Owner and managers can change who owns deals.</p>}
 

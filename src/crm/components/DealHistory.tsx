@@ -10,6 +10,7 @@ import {
   CircleX,
   Copy,
   CopyPlus,
+  Flag,
   History,
   PhoneCall,
   RotateCcw,
@@ -28,7 +29,8 @@ import { Loader } from '@/components/Loader'
 import { crmDealHistoryQuery, type DealHistoryFilter } from '@/lib/crm'
 import { formatDay, formatMoney, METHOD_LABEL, type PaymentMethod } from '@/lib/payments'
 import { formatStamp } from '@/reports/lib/format'
-import type { AssignmentRule, CrmDealLog, CrmDealPerson, CrmDealPlace } from '../types'
+import { DEAL_STATUS } from '@/lib/dealStatus'
+import type { AssignmentRule, CrmDealLog, CrmDealPerson, CrmDealPlace, DealStatus } from '../types'
 import { VoidPaymentAction } from './DealPayments'
 
 const RULE_LABEL: Record<AssignmentRule, string> = {
@@ -187,10 +189,10 @@ function describeFollowup(log: CrmDealLog): DescribedEntry | null {
         icon: CircleCheck,
         text: (
           <>
-            {who(log)} completed the follow-up {followup(d)}
+            {who(log)} {d.outcome === 'no_answer' ? 'got no answer on' : 'completed'} the follow-up {followup(d)}
           </>
         ),
-        extra: <Quote label="Outcome" text={d.remarks} />,
+        extra: <Quote label={d.outcome === 'no_answer' ? 'Notes' : 'Outcome'} text={d.remarks} />,
       }
     case 'followup_approved':
       return {
@@ -199,6 +201,7 @@ function describeFollowup(log: CrmDealLog): DescribedEntry | null {
           <>
             {who(log)} approved the follow-up {followup(d)}
             {d.assignee && <> by {person(d.assignee)}</>}
+            {d.outcome === 'no_answer' && <>: no answer</>}
           </>
         ),
         extra: (
@@ -323,6 +326,26 @@ function describe(log: CrmDealLog): DescribedEntry {
   const forFollowup = describeFollowup(log)
   if (forFollowup) return forFollowup
   switch (log.action) {
+    case 'status_changed': {
+      const from = DEAL_STATUS[(d.from as DealStatus | undefined) ?? 'new']?.label ?? 'New'
+      const to = (d.to as unknown as DealStatus | undefined) ?? 'active'
+      const toLabel = DEAL_STATUS[to]?.label ?? to
+      const reopened = to === 'reopened'
+      return {
+        icon: reopened ? RotateCcw : to === 'won' ? BadgeCheck : to === 'lost' || to === 'disqualified' ? CircleX : Flag,
+        text: reopened ? (
+          <>
+            {who(log)} reopened this deal (it was <Strong>{from}</Strong>)
+          </>
+        ) : (
+          <>
+            {who(log)} changed the status from <Strong>{from}</Strong> to <Strong>{toLabel}</Strong>
+          </>
+        ),
+        extra: <Quote label={reopened ? 'Why reopened' : 'Why'} text={d.reason} />,
+        tone: to === 'lost' || to === 'disqualified' ? 'danger' : undefined,
+      }
+    }
     case 'payment_overdue':
       return {
         icon: CircleAlert,

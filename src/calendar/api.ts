@@ -71,6 +71,10 @@ export type FollowupAction =
   | 'reschedule'
   | 'reopen'
   | 'approve'
+  /** The assignee reports no one answered: it waits for approval like a completed one. */
+  | 'no_answer'
+  /** The creator or Owner cancels a No answer instead of approving it (optional reason). */
+  | 'cancel_no_answer'
 export type FollowupField = 'completionRemarks' | 'failedReason' | 'cancelReason' | 'dueAt' | 'reopenReason'
 
 export interface AllowedFollowupAction {
@@ -135,6 +139,8 @@ export interface CalendarEvent {
   failedReason: string | null
   /** Why the Owner reopened it (optional). */
   reopenReason: string | null
+  /** 'no_answer' when the assignee reported no answer; approving it marks the deal No answer. */
+  outcome?: 'no_answer' | null
   /** The start of its due day in the company timezone: the assignee completes or fails it from then. */
   dueDayStart: string | null
 }

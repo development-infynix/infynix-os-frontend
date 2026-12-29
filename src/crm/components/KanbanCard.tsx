@@ -1,8 +1,10 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, ChevronsRight, IndianRupee, Mail, Phone, SlidersHorizontal } from 'lucide-react'
-import { memo, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import type { CrmDeal, CrmDealFollowupBadge } from '../types'
+import { Ban, Check, ChevronsRight, Clock, IndianRupee, Mail, Phone, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { memo, type KeyboardEvent, type ReactNode } from 'react'
+import { DEAL_STATUS, isClosed, shownStatus } from '@/lib/dealStatus'
+import type { CrmDeal } from '../types'
+import { DisqualifiedOverlay } from './DisqualifiedOverlay'
 
 export interface KanbanCardProps {
   deal: CrmDeal
@@ -41,7 +43,7 @@ export const KanbanCard = memo(function KanbanCard({
       onClick={selectable ? () => onToggleSelect?.(deal.id) : undefined}
       // Raised like the buttons (card-3d); the drag copy swaps in the bigger dialog shadow. Selection and the
       // search highlight use an outline, not a ring: a ring is a box-shadow and would flatten the card.
-      className={`card-3d rounded-xl p-4 ${overlay ? 'rotate-[1.5deg] cursor-grabbing shadow-dialog' : ''} ${
+      className={`card-3d relative rounded-xl p-4 ${overlay ? 'rotate-[1.5deg] cursor-grabbing shadow-dialog' : ''} ${
         selectable ? 'cursor-pointer' : ''
       } ${selected || highlighted ? 'outline-2 outline-secondary' : ''}`}
     >
@@ -94,23 +96,11 @@ export const KanbanCard = memo(function KanbanCard({
       </dl>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-        {/* Bottom left: the follow-up and the payment status (taking turns when there are both), else the owner. */}
-        {deal.followup && deal.paymentStatus ? (
-          <AlternatingMarks
-            first={<FollowupMark followup={deal.followup} owner={deal.ownerName} />}
-            second={<PaymentMark status={deal.paymentStatus} owner={deal.ownerName} />}
-          />
-        ) : deal.followup ? (
-          <FollowupMark followup={deal.followup} owner={deal.ownerName} />
-        ) : deal.paymentStatus ? (
+        {/* Bottom left: with a payment rule on the pipeline, the payment status (dues come first); otherwise the deal status. */}
+        {deal.paymentStatus ? (
           <PaymentMark status={deal.paymentStatus} owner={deal.ownerName} />
         ) : (
-          <p
-            className={`min-w-0 truncate text-caption ${deal.ownerName ? 'font-medium text-ink-2' : 'text-ink-3'}`}
-            title={deal.ownerName ? `Owner: ${deal.ownerName}` : 'No owner yet'}
-          >
-            {deal.ownerName ?? 'Unassigned'}
-          </p>
+          <StatusMark deal={deal} />
         )}
         <div className="flex shrink-0 items-center gap-1.5">
           <button
@@ -127,59 +117,10 @@ export const KanbanCard = memo(function KanbanCard({
           </button>
         </div>
       </div>
+      {deal.status === 'disqualified' && !overlay && <DisqualifiedOverlay deal={deal} />}
     </article>
   )
 })
-
-/*
- * One clock for every card, so marks on the board swap together rather than
- * each card running its own timer.
- */
-const SWAP_MS = 3000
-let swapTick = 0
-const swapListeners = new Set<() => void>()
-let swapTimer: ReturnType<typeof setInterval> | null = null
-function subscribeSwap(listener: () => void) {
-  swapListeners.add(listener)
-  if (!swapTimer) {
-    swapTimer = setInterval(() => {
-      swapTick += 1
-      swapListeners.forEach((notify) => notify())
-    }, SWAP_MS)
-  }
-  return () => {
-    swapListeners.delete(listener)
-    if (swapListeners.size === 0 && swapTimer) {
-      clearInterval(swapTimer)
-      swapTimer = null
-    }
-  }
-}
-
-/**
- * Two marks sharing one spot (a follow-up and the payment status): they take
- * turns every few seconds with a cross-fade (an instant swap with reduced
- * motion). Both stay in the layout, so the spot doesn't jump in width, and
- * both are read out to screen readers.
- */
-function AlternatingMarks({ first, second }: { first: ReactNode; second: ReactNode }) {
-  const tick = useSyncExternalStore(subscribeSwap, () => swapTick)
-  const showFirst = tick % 2 === 0
-  const layer = 'col-start-1 row-start-1 flex min-w-0 items-center transition-opacity duration-300 motion-reduce:transition-none'
-  return (
-    <div className="grid min-w-0">
-      <div className={`${layer} ${showFirst ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>{first}</div>
-      <div className={`${layer} ${showFirst ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>{second}</div>
-    </div>
-  )
-}
-
-const FOLLOWUP_LABEL: Record<CrmDealFollowupBadge['status'], string> = {
-  follow_up: 'Follow-up',
-  failed: 'Follow-up failed',
-  request_cancelation: 'Cancel requested',
-  completed: 'Waiting for approval',
-}
 
 const stampFormat = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -189,22 +130,47 @@ const stampFormat = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 })
 
+const TONE_TEXT = { good: 'text-secondary-text', bad: 'text-danger', neutral: 'text-ink-2' } as const
+const TONE_DOT = { good: 'bg-secondary', bad: 'bg-danger', neutral: 'bg-ink-3' } as const
+const SHAPE_ICON = { tick: Check, cross: X, ban: Ban, back: RotateCcw } as const
+
 /**
- * In place of the owner's name: a pulsing green dot and the follow-up's state
- * (red, without the pulse, once it has failed). The owner and due time are in the tooltip.
+ * The deal's status (backend docs/crm-statuses.md): a dot
+ * (pulsing while a follow-up is scheduled) or an icon, and a short label.
+ * The tooltip has the full wording, the reason, the follow-up's time and the owner.
  */
-function FollowupMark({ followup, owner }: { followup: CrmDealFollowupBadge; owner: string | null }) {
-  const failed = followup.status === 'failed'
+function StatusMark({ deal }: { deal: CrmDeal }) {
+  const shown = shownStatus(deal)
+  const meta = DEAL_STATUS[shown]
+  const Icon = meta.shape in SHAPE_ICON ? SHAPE_ICON[meta.shape as keyof typeof SHAPE_ICON] : null
+  const title = [
+    meta.help,
+    deal.followup && !isClosed(deal.status) ? `Due ${stampFormat.format(new Date(deal.followup.dueAt))}` : null,
+    deal.stale ? 'No activity for a while' : null,
+    deal.ownerName ? `Owner: ${deal.ownerName}` : 'No owner yet',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
-    <p
-      className={`flex min-w-0 items-center gap-2 text-caption font-semibold ${failed ? 'text-danger' : 'text-secondary-text'}`}
-      title={`Due ${stampFormat.format(new Date(followup.dueAt))}${owner ? ` · Owner: ${owner}` : ''}`}
-    >
-      <span aria-hidden className="relative flex size-2 shrink-0">
-        {!failed && <span className="absolute inset-0 animate-ping rounded-full bg-secondary opacity-60 motion-reduce:hidden" />}
-        <span className={`relative size-2 rounded-full ${failed ? 'bg-danger' : 'bg-secondary'}`} />
-      </span>
-      <span className="truncate">{FOLLOWUP_LABEL[followup.status]}</span>
+    <p className={`flex min-w-0 items-center gap-2 text-caption font-semibold ${TONE_TEXT[meta.tone]}`} title={title}>
+      {Icon ? (
+        <Icon size={13} strokeWidth={2.5} aria-hidden className="shrink-0" />
+      ) : (
+        <span aria-hidden className="relative flex size-2 shrink-0">
+          {meta.shape === 'pulse' && (
+            <span className="absolute inset-0 animate-ping rounded-full bg-secondary opacity-60 motion-reduce:hidden" />
+          )}
+          <span className={`relative size-2 rounded-full ${TONE_DOT[meta.tone]}`} />
+        </span>
+      )}
+      <span className="truncate">{meta.label}</span>
+      {deal.stale && (
+        <span className="flex shrink-0 items-center gap-1 font-medium text-ink-3">
+          · <Clock size={12} strokeWidth={2.5} aria-hidden />
+          Stale
+        </span>
+      )}
+      <span className="sr-only">. {title}.</span>
     </p>
   )
 }
@@ -251,9 +217,11 @@ function ContactRow({ icon, label, children }: { icon: ReactNode; label: string;
  * Space/Enter on the focused card picks it up for keyboard moves.
  */
 export function SortableKanbanCard({ disabled = false, ...props }: KanbanCardProps & { disabled?: boolean }) {
+  // A Disqualified card stays put under its overlay (crm-statuses.md §7).
+  const locked = disabled || props.deal.status === 'disqualified'
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: props.deal.id,
-    disabled,
+    disabled: locked,
     // No slide from the old slot after a drop: the held card settles into the new one itself.
     animateLayoutChanges: () => false,
   })
@@ -264,7 +232,7 @@ export function SortableKanbanCard({ disabled = false, ...props }: KanbanCardPro
       id={`deal-${props.deal.id}`}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={`rounded-xl ${
-        disabled ? '' : 'cursor-grab touch-manipulation'
+        locked ? '' : 'cursor-grab touch-manipulation'
       } ${isDragging ? 'opacity-40' : ''}`}
       {...attributes}
       {...listeners}
