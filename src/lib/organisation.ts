@@ -14,7 +14,24 @@ export interface Organisation {
   stateName: string
   /** A short-lived signed link to the logo. */
   logo: { url: string; name: string; size: number; contentType: string } | null
+  /** Seals in use, oldest first: the one source quotes, proposals and invoices take them from. */
+  seals: OrganisationImage[]
+  /** Authorised signatures in use, oldest first. */
+  signatures: OrganisationImage[]
   updatedAt: string | null
+}
+
+export type OrganisationImageKind = 'seal' | 'signature'
+
+/** A seal or signature: its file as a short-lived signed link. */
+export interface OrganisationImage {
+  id: string
+  title: string
+  url: string
+  name: string
+  size: number
+  contentType: string
+  createdAt: string
 }
 
 export type OrganisationInput = Pick<Organisation, 'name' | 'gstin' | 'docPrefix' | 'address' | 'pinCode' | 'stateCode'>
@@ -31,6 +48,29 @@ export const uploadOrganisationLogo = (file: File, onProgress?: (fraction: numbe
   apiUpload<Organisation>('/organisation/logo', file, { onProgress })
 
 export const removeOrganisationLogo = () => api<Organisation>('/organisation/logo', { method: 'DELETE' })
+
+/** Adds a seal or signature with its title; returns the whole organisation. */
+export const uploadOrganisationImage = (
+  kind: OrganisationImageKind,
+  title: string,
+  file: File,
+  onProgress?: (fraction: number) => void,
+) =>
+  apiUpload<Organisation>(
+    `/organisation/images?${new URLSearchParams({ kind, title }).toString()}`,
+    file,
+    { onProgress },
+  )
+
+export const renameOrganisationImage = (id: string, title: string) =>
+  api<Organisation>(`/organisation/images/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) })
+
+/** Takes it out of use. Documents that already printed it keep showing it. */
+export const removeOrganisationImage = (id: string) =>
+  api<Organisation>(`/organisation/images/${id}`, { method: 'DELETE' })
+
+/** How many seals, and how many signatures, a company can keep. */
+export const MAX_ORGANISATION_IMAGES = 10
 
 /** The logo the server takes: PNG, JPEG, WebP or SVG, at most 512 KB. */
 export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']

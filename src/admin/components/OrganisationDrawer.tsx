@@ -21,13 +21,14 @@ import {
   type Organisation,
   type OrganisationInput,
 } from '@/lib/organisation'
+import { OrganisationImagesSection } from './OrganisationImagesSection'
 
 const failure = (error: unknown, fallback: string) =>
   error instanceof ApiError && error.status !== 500 ? error.message : fallback
 
 /**
  * Admin › Manage › Organisation: the company's name, logo, address, PIN code,
- * state, GSTIN and document prefix. Opened from the Organisation card.
+ * state, GSTIN, document prefix, seals and signatures. Opened from the Organisation card.
  */
 export function OrganisationDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -163,7 +164,7 @@ function OrganisationForm({ data, onBusyChange }: { data: Organisation; onBusyCh
           e.preventDefault()
           void save()
         }}
-        className="flex-1 overflow-y-auto bg-canvas px-4 py-4"
+        className="relative min-h-0 flex-1 overflow-y-auto bg-canvas px-4 py-4"
       >
         {error && (
           <div className="mb-3">
@@ -276,6 +277,9 @@ function OrganisationForm({ data, onBusyChange }: { data: Organisation; onBusyCh
             </div>
             <p className="text-caption text-ink-3">Country: India</p>
           </section>
+
+          <OrganisationImagesSection kind="seal" data={data} />
+          <OrganisationImagesSection kind="signature" data={data} />
         </div>
       </form>
       <div className="flex items-center gap-2 border-t border-line bg-canvas/60 px-5 py-3.5">
