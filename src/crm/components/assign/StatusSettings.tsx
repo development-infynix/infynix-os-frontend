@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Minus, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Switch } from '@/components/Switch'
 import { FormError } from '@/components/FormField'
 import { ApiError } from '@/lib/api'
 import { CRM_KEY, crmAssignmentKey, crmPipelinesQuery, saveCrmStatusSettings, type AssignmentOverview } from '@/lib/crm'
@@ -193,42 +194,5 @@ export function StatusSettings({
       </section>
       {error && <FormError message={error} />}
     </>
-  )
-}
-
-/** An on/off switch: green when on. */
-function Switch({
-  checked,
-  label,
-  disabled,
-  busy = false,
-  onChange,
-}: {
-  checked: boolean
-  label: string
-  disabled?: boolean
-  busy?: boolean
-  onChange: (next: boolean) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      aria-busy={busy}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-press disabled:cursor-not-allowed ${
-        checked ? 'bg-secondary' : 'bg-line-strong'
-      } ${disabled && !busy ? 'opacity-60' : ''} ${busy ? 'animate-pulse' : ''}`}
-    >
-      <span
-        aria-hidden
-        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow-sm transition-transform duration-press motion-reduce:transition-none ${
-          checked ? 'translate-x-4' : ''
-        }`}
-      />
-    </button>
   )
 }

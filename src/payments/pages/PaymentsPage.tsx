@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { getRouteApi } from '@tanstack/react-router'
 import { IndianRupee, Search, X } from 'lucide-react'
 import { useEffect, useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Button } from '@/components/Button'
@@ -13,6 +14,7 @@ import {
   METHOD_LABEL,
   PAYMENTS_PAGE_SIZE,
   paymentLedgerQuery,
+  paymentQuery,
   paymentRulesQuery,
   type LedgerFilters,
   type Payment,
@@ -28,6 +30,8 @@ import { RuleFilterMenu } from '../components/RuleFilterMenu'
 import { SearchPaymentsDialog } from '../components/SearchPaymentsDialog'
 
 type Tab = 'ledger' | 'rules'
+
+const route = getRouteApi('/_authed/payments')
 
 const TAB_STORAGE_KEY = 'infynix-payments-tab'
 
@@ -70,7 +74,20 @@ export function PaymentsPage() {
 
   const [ruleFilter, setRuleFilter] = useState<RuleListFilter>('all')
   const [searching, setSearching] = useState(false)
-  const [viewing, setViewing] = useState<Payment | null>(null)
+  const [picked, setPicked] = useState<Payment | null>(null)
+  // A notification's link opens one payment by id (`?payment=`), whatever page of the ledger it's on.
+  const linkedId = route.useSearch().payment
+  const navigate = route.useNavigate()
+  const linked = useQuery({ ...paymentQuery(linkedId ?? ''), enabled: Boolean(linkedId) })
+  const viewing = picked ?? (linkedId ? (linked.data ?? null) : null)
+  function setViewing(payment: Payment | null) {
+    setPicked(payment)
+    if (linkedId) void navigate({ search: {}, replace: true })
+  }
+  // A link to a payment that's gone or hidden just closes, as on the Calendar.
+  useEffect(() => {
+    if (linkedId && linked.isError) void navigate({ search: {}, replace: true })
+  }, [linkedId, linked.isError, navigate])
 
   function changeFilters(next: LedgerFilters) {
     setFilters(next)

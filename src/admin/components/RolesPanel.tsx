@@ -16,6 +16,7 @@ import {
 import { ApiError } from '@/lib/api'
 import { ROLE_LABEL, type MemberRole } from '@/lib/auth'
 import { organisationQuery, type Organisation } from '@/lib/organisation'
+import { NotificationSwitchesDrawer } from './NotificationSwitchesDrawer'
 import { OrganisationDrawer } from './OrganisationDrawer'
 
 const failure = (error: unknown, fallback: string) =>
@@ -47,12 +48,14 @@ const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 /**
  * Admin › Users › Manage: the Organisation card (the company's profile, in
  * place of an Owner card: the Owner holds everything) and the Manager and
- * Staff cards, which open their permission lists (docs/role-permissions.md).
+ * Staff cards, which open their permission lists (docs/role-permissions.md),
+ * and Notifications (which events notify people, docs/notification-plan.md).
  */
 export function RolesPanel() {
   const { data, isPending, isError, refetch } = useQuery(rolesQuery())
   const [open, setOpen] = useState<MemberRole | null>(null)
   const [organisationOpen, setOrganisationOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const role = data?.roles.find((item) => item.role === open) ?? null
 
   if (isPending) {
@@ -92,9 +95,13 @@ export function RolesPanel() {
               />
             </li>
           ))}
+        <li className="flex">
+          <NotificationsCard onOpen={() => setNotificationsOpen(true)} />
+        </li>
       </ul>
       <RoleDrawer role={role} items={data.items} onClose={() => setOpen(null)} />
       <OrganisationDrawer open={organisationOpen} onClose={() => setOrganisationOpen(false)} />
+      <NotificationSwitchesDrawer open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </>
   )
 }
@@ -131,6 +138,28 @@ function OrganisationCard({ onOpen }: { onOpen: () => void }) {
         </div>
         <Meter value={filled / 6} />
       </div>
+    </button>
+  )
+}
+
+/** Which events notify people: opens the company's switches. */
+function NotificationsCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      className="card-3d relative flex min-h-36 w-full flex-col justify-between rounded-xl p-5 text-left"
+    >
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-micro font-semibold tracking-wide text-ink-3 uppercase">For the company</p>
+          <h2 className="text-body font-semibold text-ink">Notifications</h2>
+          <p className="mt-0.5 text-label text-ink-2">Choose which events notify people.</p>
+        </div>
+        <ChevronRight size={18} strokeWidth={2} className="mt-1 shrink-0 text-ink-3" aria-hidden />
+      </div>
+      <p className="mt-4 border-t border-line pt-3 text-caption text-ink-3">Meetings, tasks, payments and more</p>
     </button>
   )
 }
