@@ -22,7 +22,6 @@ import { Route as AuthedCrmRouteImport } from './routes/_authed/crm'
 import { Route as AuthedInvoicesRouteImport } from './routes/_authed/invoices'
 import { Route as AuthedMediaRouteImport } from './routes/_authed/media'
 import { Route as AuthedPaymentsRouteImport } from './routes/_authed/payments'
-import { Route as AuthedProjectManagementRouteImport } from './routes/_authed/project-management'
 import { Route as AuthedReportsRouteImport } from './routes/_authed/reports'
 import { Route as AuthedAdminIndexRouteImport } from './routes/_authed/admin/index'
 import { Route as AuthedAdminUsersRouteImport } from './routes/_authed/admin/users'
@@ -91,11 +90,6 @@ const AuthedPaymentsRoute = AuthedPaymentsRouteImport.update({
   path: '/payments',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedProjectManagementRoute = AuthedProjectManagementRouteImport.update({
-  id: '/project-management',
-  path: '/project-management',
-  getParentRoute: () => AuthedRoute,
-} as any)
 const AuthedReportsRoute = AuthedReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -125,7 +119,6 @@ export interface FileRoutesByFullPath {
   '/invoices': typeof AuthedInvoicesRoute
   '/media': typeof AuthedMediaRoute
   '/payments': typeof AuthedPaymentsRoute
-  '/project-management': typeof AuthedProjectManagementRoute
   '/reports': typeof AuthedReportsRoute
   '/admin/users': typeof AuthedAdminUsersRoute
   '/admin/': typeof AuthedAdminIndexRoute
@@ -141,7 +134,6 @@ export interface FileRoutesByTo {
   '/invoices': typeof AuthedInvoicesRoute
   '/media': typeof AuthedMediaRoute
   '/payments': typeof AuthedPaymentsRoute
-  '/project-management': typeof AuthedProjectManagementRoute
   '/reports': typeof AuthedReportsRoute
   '/': typeof AuthedIndexRoute
   '/admin/users': typeof AuthedAdminUsersRoute
@@ -161,7 +153,6 @@ export interface FileRoutesById {
   '/_authed/invoices': typeof AuthedInvoicesRoute
   '/_authed/media': typeof AuthedMediaRoute
   '/_authed/payments': typeof AuthedPaymentsRoute
-  '/_authed/project-management': typeof AuthedProjectManagementRoute
   '/_authed/reports': typeof AuthedReportsRoute
   '/_authed/': typeof AuthedIndexRoute
   '/_authed/admin/users': typeof AuthedAdminUsersRoute
@@ -182,7 +173,6 @@ export interface FileRouteTypes {
     | '/invoices'
     | '/media'
     | '/payments'
-    | '/project-management'
     | '/reports'
     | '/admin/users'
     | '/admin/'
@@ -198,7 +188,6 @@ export interface FileRouteTypes {
     | '/invoices'
     | '/media'
     | '/payments'
-    | '/project-management'
     | '/reports'
     | '/'
     | '/admin/users'
@@ -217,7 +206,6 @@ export interface FileRouteTypes {
     | '/_authed/invoices'
     | '/_authed/media'
     | '/_authed/payments'
-    | '/_authed/project-management'
     | '/_authed/reports'
     | '/_authed/'
     | '/_authed/admin/users'
@@ -324,13 +312,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedPaymentsRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/project-management': {
-      id: '/_authed/project-management'
-      path: '/project-management'
-      fullPath: '/project-management'
-      preLoaderRoute: typeof AuthedProjectManagementRouteImport
-      parentRoute: typeof AuthedRoute
-    }
     '/_authed/reports': {
       id: '/_authed/reports'
       path: '/reports'
@@ -378,7 +359,6 @@ interface AuthedRouteChildren {
   AuthedInvoicesRoute: typeof AuthedInvoicesRoute
   AuthedMediaRoute: typeof AuthedMediaRoute
   AuthedPaymentsRoute: typeof AuthedPaymentsRoute
-  AuthedProjectManagementRoute: typeof AuthedProjectManagementRoute
   AuthedReportsRoute: typeof AuthedReportsRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
 }
@@ -392,7 +372,6 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedInvoicesRoute: AuthedInvoicesRoute,
   AuthedMediaRoute: AuthedMediaRoute,
   AuthedPaymentsRoute: AuthedPaymentsRoute,
-  AuthedProjectManagementRoute: AuthedProjectManagementRoute,
   AuthedReportsRoute: AuthedReportsRoute,
   AuthedIndexRoute: AuthedIndexRoute,
 }

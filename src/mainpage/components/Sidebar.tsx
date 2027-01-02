@@ -4,7 +4,6 @@ import {
   Building2,
   CalendarDays,
   ClipboardList,
-  FolderKanban,
   House,
   Images,
   LogOut,
@@ -33,7 +32,6 @@ type NavPath =
   | '/calendar'
   | '/reports'
   | '/payments'
-  | '/project-management'
   | '/invoices'
   | '/media'
 
@@ -53,12 +51,6 @@ const MAIN_NAV: NavItem[] = [
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, access: 'calendar' },
   { to: '/reports', label: 'Reports', icon: ClipboardList, access: 'reports' },
   { to: '/payments', label: 'Payments', icon: Wallet, access: 'payments' },
-  {
-    to: '/project-management',
-    label: 'Project Management',
-    icon: FolderKanban,
-    access: 'project-management',
-  },
   { to: '/invoices', label: 'Invoices', icon: ReceiptText, access: 'invoices' },
   { to: '/media', label: 'Media', icon: Images, access: 'media' },
 ]

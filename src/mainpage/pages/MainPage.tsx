@@ -8,7 +8,7 @@ export function MainPage() {
       <EmptyState
         icon={LayoutDashboard}
         title="Overview"
-        description="Clients, projects and payments will come together here as your team starts working."
+        description="Clients, pipeline and payments will come together here as your team starts working."
       />
     </div>
   )
