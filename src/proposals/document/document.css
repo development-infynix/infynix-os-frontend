@@ -1,0 +1,186 @@
+/*
+ * The printed document (DocumentView). A sheet of paper, so it looks the same
+ * in light and dark: its colours are the --paper tokens, its accent comes from
+ * the document (--doc-accent). Sizes are in mm and pt: what's on screen is what
+ * prints.
+ */
+.doc {
+  color: var(--paper-ink);
+  font-size: 10pt;
+  line-height: 1.5;
+}
+.doc-sheet {
+  position: relative;
+  width: 210mm;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.doc-flow {
+  min-height: 297mm;
+}
+.doc-page {
+  display: flex;
+  flex-direction: column;
+  height: 297mm;
+  overflow: hidden;
+}
+.doc-page-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 16mm 16mm 4mm;
+}
+.doc-stack > * + * {
+  margin-top: 6mm;
+}
+.doc-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 6mm;
+  margin: 0 16mm;
+  padding: 3mm 0 8mm;
+  border-top: 0.25mm solid var(--paper-line);
+  color: var(--paper-muted);
+  font-size: 8pt;
+}
+.doc h2 {
+  font-size: 12pt;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.doc-muted {
+  color: var(--paper-muted);
+}
+.doc-eyebrow {
+  color: var(--doc-accent);
+  font-size: 9pt;
+  font-weight: 600;
+}
+.doc .doc-heading {
+  font-size: 24pt;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.doc-accent {
+  color: var(--doc-accent);
+}
+.doc-lines {
+  white-space: pre-line;
+}
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.doc-table th {
+  padding: 2mm 2mm 2mm 0;
+  border-bottom: 0.4mm solid var(--doc-accent);
+  color: var(--paper-muted);
+  font-size: 8.5pt;
+  font-weight: 600;
+  text-align: left;
+  vertical-align: bottom;
+}
+.doc-table td {
+  padding: 2.2mm 2mm 2.2mm 0;
+  border-bottom: 0.25mm solid var(--paper-line);
+  vertical-align: top;
+}
+.doc-table tr {
+  break-inside: avoid;
+}
+.doc-table .num {
+  padding-right: 0;
+  padding-left: 2mm;
+  text-align: right;
+  white-space: nowrap;
+}
+.doc-totals {
+  width: 82mm;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  break-inside: avoid;
+}
+.doc-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6mm;
+  padding: 1mm 0;
+}
+.doc-totals .grand {
+  margin-top: 1mm;
+  padding-top: 2mm;
+  border-top: 0.4mm solid var(--doc-accent);
+  font-size: 12pt;
+  font-weight: 650;
+}
+.doc-box {
+  border-radius: 2.5mm;
+  background: var(--paper-tint);
+  padding: 4mm 5mm;
+  break-inside: avoid;
+}
+.doc-keep {
+  break-inside: avoid;
+}
+
+/* A quote runs over as many sheets as it needs. The browser repeats a table's
+   head and foot on every printed page, so empty ones give each its margins. */
+.doc-flow-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.doc-flow-table > thead > tr > td,
+.doc-flow-table > tfoot > tr > td {
+  height: 14mm;
+}
+.doc-flow-table > tbody > tr > td {
+  padding: 0 16mm;
+  vertical-align: top;
+}
+
+/* Printing: PrintDocument puts the document in .print-root, straight under <body>. */
+.print-root {
+  position: absolute;
+  top: 0;
+  left: -10000px;
+}
+@media print {
+  html:has(.print-root),
+  html:has(.print-root) body {
+    min-height: 0;
+    background: var(--paper);
+  }
+  body:has(> .print-root) > :not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    position: static;
+  }
+  .doc {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .doc-flow {
+    min-height: 0;
+  }
+  .doc-page {
+    /* A hair under A4, so rounding never adds an empty sheet. */
+    height: 296.9mm;
+    break-after: page;
+  }
+  .doc-page:last-child {
+    break-after: auto;
+  }
+}
+
+/* On screen, sheets sit apart on the backdrop. */
+.doc-preview .doc-sheet {
+  box-shadow: var(--shadow-lift);
+}
+.doc-preview .doc-sheet + .doc-sheet {
+  margin-top: 8mm;
+}

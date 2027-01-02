@@ -6,6 +6,9 @@ export interface Client {
   name: string
   email: string | null
   phone: string | null
+  gstin: string | null
+  /** GST state code: 32 is Kerala. */
+  stateCode: string | null
   customDetails: Record<string, string | number | boolean | null>
   importId: string | null
   createdAt: string
@@ -77,6 +80,9 @@ export interface ClientInput {
   name: string
   email?: string | null
   phone?: string | null
+  /** Blank clears it. */
+  gstin?: string
+  stateCode?: string
   customDetails?: Client['customDetails']
 }
 

@@ -135,6 +135,12 @@ export interface CrmDealLog {
     | 'payment_voided'
     /** A status chosen by hand: `from`/`to` are statuses, with the reason. */
     | 'status_changed'
+    /** Quotes and proposals on the deal (backend docs/proposals-module.md). */
+    | 'proposal_created'
+    | 'proposal_sent'
+    | 'proposal_reopened'
+    | 'proposal_accepted'
+    | 'proposal_declined'
     /** Not stored: the server works it out from the rule (a payment not paid by its due date). */
     | 'payment_overdue'
   actorId: string | null
@@ -162,6 +168,10 @@ export interface CrmDealLog {
       website?: { from: string | null; to: string | null }
       details?: boolean
     }
+    /* ---- Quote and proposal entries: also `title` and `amount` ---- */
+    proposalKind?: 'quote' | 'proposal'
+    code?: string
+    versionNo?: number
     /* ---- Follow-up entries (docs/pipeline-module.md Part 6 F10) ---- */
     eventId?: string
     title?: string

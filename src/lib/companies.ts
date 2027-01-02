@@ -12,6 +12,9 @@ export interface Company {
   /** The person to talk to; `phone` is their number. */
   contactName: string
   phone: string | null
+  gstin: string | null
+  /** GST state code: 32 is Kerala. */
+  stateCode: string | null
   customDetails: Record<string, string | number | boolean | null>
   /** The import that created it; null when added by hand. */
   importId: string | null
@@ -25,6 +28,9 @@ export interface CompanyInput {
   website?: string | null
   email?: string | null
   phone?: string | null
+  /** Blank clears it. */
+  gstin?: string
+  stateCode?: string
   customDetails?: Company['customDetails']
 }
 

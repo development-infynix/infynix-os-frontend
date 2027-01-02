@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
 import { FormField } from '@/components/FormField'
+import { TaxFields } from '@/components/TaxFields'
+import { gstinProblem } from '@/lib/gstin'
 import { CustomDetailsEditor } from '@/clients/components/CustomDetailsEditor'
 import { emptyDetailRows, rowsToDetails, type CustomDetailRow } from '@/lib/clients'
 import { similarCompaniesQuery, type CompanyInput } from '@/lib/companies'
@@ -13,6 +15,8 @@ export interface CompanyDraft {
   website: string
   email: string
   phone: string
+  gstin: string
+  stateCode: string
   details: CustomDetailRow[]
 }
 
@@ -21,6 +25,7 @@ export interface CompanyFieldErrors {
   contactName?: string
   website?: string
   email?: string
+  gstin?: string
 }
 
 export const emptyCompanyDraft = (): CompanyDraft => ({
@@ -29,6 +34,8 @@ export const emptyCompanyDraft = (): CompanyDraft => ({
   website: '',
   email: '',
   phone: '',
+  gstin: '',
+  stateCode: '',
   details: emptyDetailRows(),
 })
 
@@ -44,6 +51,8 @@ export function validateCompany(draft: CompanyDraft): CompanyFieldErrors {
   if (draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim())) {
     errors.email = 'Enter a valid email, like hello@acme.com'
   }
+  const gstin = gstinProblem(draft.gstin, draft.stateCode)
+  if (gstin) errors.gstin = gstin
   return errors
 }
 
@@ -54,6 +63,8 @@ export const companyInput = (draft: CompanyDraft): CompanyInput => ({
   website: draft.website.trim() || null,
   email: draft.email.trim() || null,
   phone: draft.phone.trim() || null,
+  gstin: draft.gstin.trim(),
+  stateCode: draft.stateCode,
   customDetails: rowsToDetails(draft.details),
 })
 
@@ -171,6 +182,7 @@ export function CompanyFields({
           className="field-input"
         />
       </FormField>
+      <TaxFields idPrefix={idPrefix} gstin={draft.gstin} stateCode={draft.stateCode} onChange={set} error={errors.gstin} disabled={disabled} />
       <CustomDetailsEditor rows={draft.details} onChange={(details) => set({ details })} disabled={disabled} />
     </>
   )

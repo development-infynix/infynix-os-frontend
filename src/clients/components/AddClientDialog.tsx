@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { Button } from '@/components/Button'
 import { FormError, FormField } from '@/components/FormField'
 import { Modal, ModalFooter } from '@/components/Modal'
+import { TaxFields } from '@/components/TaxFields'
+import { gstinProblem } from '@/lib/gstin'
 import { ApiError } from '@/lib/api'
 import { addClient, CLIENTS_KEY, emptyDetailRows, rowsToDetails, type CustomDetailRow } from '@/lib/clients'
 import { CustomDetailsEditor } from './CustomDetailsEditor'
@@ -15,6 +17,7 @@ interface AddClientDialogProps {
 interface FieldErrors {
   name?: string
   email?: string
+  gstin?: string
 }
 
 /** Adds a client to the directory: a name, at least one way to reach them, and optional details. */
@@ -23,6 +26,7 @@ export function AddClientDialog({ open, onOpenChange }: AddClientDialogProps) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [tax, setTax] = useState({ gstin: '', stateCode: '' })
   const [details, setDetails] = useState<CustomDetailRow[]>(emptyDetailRows)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [serverError, setServerError] = useState<string | null>(null)
@@ -32,6 +36,7 @@ export function AddClientDialog({ open, onOpenChange }: AddClientDialogProps) {
     setName('')
     setEmail('')
     setPhone('')
+    setTax({ gstin: '', stateCode: '' })
     setDetails(emptyDetailRows())
     setErrors({})
     setServerError(null)
@@ -46,6 +51,8 @@ export function AddClientDialog({ open, onOpenChange }: AddClientDialogProps) {
     } else if (!email.trim() && !phone.trim()) {
       next.email = 'Enter an email or a phone number'
     }
+    const gstin = gstinProblem(tax.gstin, tax.stateCode)
+    if (gstin) next.gstin = gstin
     setErrors(next)
     if (Object.keys(next).length) return
 
@@ -56,6 +63,7 @@ export function AddClientDialog({ open, onOpenChange }: AddClientDialogProps) {
         name: name.trim(),
         email: email.trim() || null,
         phone: phone.trim() || null,
+        ...tax,
         customDetails: rowsToDetails(details),
       })
       await queryClient.invalidateQueries({ queryKey: CLIENTS_KEY })
@@ -121,6 +129,7 @@ export function AddClientDialog({ open, onOpenChange }: AddClientDialogProps) {
               className="field-input"
             />
           </FormField>
+          <TaxFields idPrefix="add-client" {...tax} onChange={setTax} error={errors.gstin} disabled={saving} />
           <CustomDetailsEditor rows={details} onChange={setDetails} disabled={saving} />
         </div>
         <ModalFooter>

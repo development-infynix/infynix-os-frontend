@@ -6,6 +6,9 @@ import { Button } from '@/components/Button'
 import { Detail, Muted, Panel } from '@/components/DetailPanel'
 import { showDetailValue } from '@/lib/detail-value'
 import { FormError, FormField } from '@/components/FormField'
+import { TaxFields } from '@/components/TaxFields'
+import { gstinProblem } from '@/lib/gstin'
+import { INDIAN_STATES } from '@/lib/organisation'
 import { ApiError } from '@/lib/api'
 import {
   CLIENTS_KEY,
@@ -31,6 +34,7 @@ interface ClientDetailsDrawerProps {
 interface FieldErrors {
   name?: string
   email?: string
+  gstin?: string
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -50,6 +54,7 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [tax, setTax] = useState({ gstin: '', stateCode: '' })
   const [details, setDetails] = useState<CustomDetailRow[]>(emptyDetailRows)
 
   const open = !!client
@@ -75,6 +80,7 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
     setName(client.name)
     setEmail(client.email ?? '')
     setPhone(client.phone ?? '')
+    setTax({ gstin: client.gstin ?? '', stateCode: client.stateCode ?? '' })
     setDetails(detailsToRows(client.customDetails))
     setError(null)
     setFieldErrors({})
@@ -90,6 +96,8 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
     } else if (!email.trim() && !phone.trim()) {
       next.email = 'Enter an email or a phone number'
     }
+    const gstin = gstinProblem(tax.gstin, tax.stateCode)
+    if (gstin) next.gstin = gstin
     setFieldErrors(next)
     if (Object.keys(next).length) return
 
@@ -100,6 +108,7 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
         name: name.trim(),
         email: email.trim() || null,
         phone: phone.trim() || null,
+        ...tax,
         customDetails: rowsToDetails(details),
       })
       await Promise.all([
@@ -193,6 +202,7 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
                       className="field-input"
                     />
                   </FormField>
+                  <TaxFields idPrefix="edit-client" {...tax} onChange={setTax} error={fieldErrors.gstin} disabled={saving} />
                   <CustomDetailsEditor rows={details} onChange={setDetails} disabled={saving} />
                 </div>
                 <div className="flex justify-end gap-2 border-t border-line bg-canvas/60 px-5 py-3.5">
@@ -214,6 +224,10 @@ export function ClientDetailsDrawer({ client, onClose }: ClientDetailsDrawerProp
                     </Detail>
                     <Detail label="Phone">
                       {client.phone ? <span>{client.phone}</span> : <Muted>Not provided</Muted>}
+                    </Detail>
+                    <Detail label="GSTIN">{client.gstin ?? <Muted>Not provided</Muted>}</Detail>
+                    <Detail label="State">
+                      {INDIAN_STATES.find((state) => state.code === client.stateCode)?.name ?? <Muted>Not provided</Muted>}
                     </Detail>
                     <Detail label="Added">
                       <span className="tabular-nums">{dateFormat.format(new Date(client.createdAt))}</span>

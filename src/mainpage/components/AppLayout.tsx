@@ -9,12 +9,16 @@ const TITLES: Record<string, string> = {
   '/clients': 'Clients',
   '/companies': 'Companies',
   '/crm': 'Pipeline',
+  '/proposals': 'Proposals & Quotes',
   '/calendar': 'Calendar',
   '/reports': 'Reports',
   '/payments': 'Payments',
   '/invoices': 'Invoices',
   '/media': 'Media',
 }
+
+/** A page inside a module (/proposals/…) keeps the module's title. */
+const titleOf = (pathname: string) => TITLES[pathname] ?? TITLES[`/${pathname.split('/')[1]}`] ?? 'Infynix OS'
 
 /** The signed-in shell: sidebar on the left, header on top, the page below. */
 export function AppLayout() {
@@ -66,7 +70,7 @@ export function AppLayout() {
 
       {/* Tablet and up the shell is exactly one screen tall: the window never scrolls; content scrolls inside <main>. */}
       <div className="flex min-h-dvh min-w-0 flex-col bg-canvas sm:h-dvh">
-        <Header title={TITLES[pathname] ?? 'Infynix OS'} onOpenMenu={() => setMenuOpen(true)} />
+        <Header title={titleOf(pathname)} onOpenMenu={() => setMenuOpen(true)} />
         {/* `relative`: absolutely positioned bits deep in a page (screen-reader-only
             labels, e.g. in Pagination) are measured against this scroller, not the
             window, so a long page never makes the window scroll too. */}

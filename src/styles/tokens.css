@@ -47,6 +47,12 @@
   --focus: #017c5f;
   --loader-color: var(--secondary);
   --grid-dot: #dcd6c8;
+  /* Printed documents (quotes, proposals) are paper in both themes, so dark doesn't change these. */
+  --paper: #ffffff;
+  --paper-ink: #1d1d1b;
+  --paper-muted: #5c5c57;
+  --paper-line: #dcdcd6;
+  --paper-tint: #f4f4f0;
   --scrim: rgb(43 36 24 / 0.32);
   --scrim-blur: 6px; /* blurs the page behind dialogs, modals and drawers */
 

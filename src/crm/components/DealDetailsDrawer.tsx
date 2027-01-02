@@ -41,6 +41,7 @@ import type { CrmDeal, CrmStage } from '../types'
 import { DealStatusPicker } from './DealStatusPicker'
 import { isClosed } from '@/lib/dealStatus'
 import { DealActiveFollowup, DealFollowupCreator } from './DealFollowupCreator'
+import { DealProposals } from '@/proposals/components/DealProposals'
 import { DealHistory } from './DealHistory'
 import { DealPaymentRecorder } from './DealPayments'
 import type { TransferAction } from './DealTransferDrawer'
@@ -331,6 +332,7 @@ export function DealDetailsDrawer({
                     </p>
                   )}
                 </Panel>
+                {fresh.data && !gone && <DealProposals dealId={fresh.data.id} />}
                 {/* Wait for the fresh fetch: board cards don't carry remarks. */}
                 {fresh.data && !gone && (
                   <DealRemarks

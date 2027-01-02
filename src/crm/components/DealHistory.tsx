@@ -10,10 +10,12 @@ import {
   CircleX,
   Copy,
   CopyPlus,
+  FileText,
   Flag,
   History,
   PhoneCall,
   RotateCcw,
+  Send,
   Trash2,
   MessageSquareText,
   MoveRight,
@@ -546,6 +548,28 @@ function describe(log: CrmDealLog): DescribedEntry {
             ))}
             {c.details && <li className="text-ink-3">Custom details changed</li>}
           </ul>
+        ),
+      }
+    }
+    case 'proposal_created':
+    case 'proposal_sent':
+    case 'proposal_reopened':
+    case 'proposal_accepted':
+    case 'proposal_declined': {
+      const [icon, verb] = {
+        proposal_created: [FileText, 'created'],
+        proposal_sent: [Send, 'sent'],
+        proposal_reopened: [RotateCcw, 'reopened to revise'],
+        proposal_accepted: [BadgeCheck, 'marked accepted'],
+        proposal_declined: [CircleX, 'marked declined'],
+      }[log.action] as [typeof FileText, string]
+      return {
+        icon,
+        text: (
+          <>
+            {who(log)} {verb} {d.proposalKind === 'proposal' ? 'proposal' : 'quote'} <Strong>{d.code}</Strong>
+            {log.action !== 'proposal_created' && d.amount ? ` for ${formatMoney(d.amount)}` : ''}
+          </>
         ),
       }
     }

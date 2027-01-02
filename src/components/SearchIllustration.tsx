@@ -7,9 +7,10 @@ export function SearchIllustration({
   subject,
   missing = false,
 }: {
-  subject: 'client' | 'company' | 'payment'
+  subject: 'client' | 'company' | 'payment' | 'document'
   missing?: boolean
 }) {
+  if (subject === 'document') return <DocumentSearchIllustration missing={missing} />
   if (subject === 'payment') return <PaymentSearchIllustration missing={missing} />
   return subject === 'company' ? <CompanySearchIllustration missing={missing} /> : <ClientSearchIllustration missing={missing} />
 }
@@ -27,6 +28,20 @@ function PaymentSearchIllustration({ missing }: { missing: boolean }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <Magnifier missing={missing} />
+    </svg>
+  )
+}
+
+/** A document badge: the same backdrop and tile, with a written page in the foreground colour. */
+function DocumentSearchIllustration({ missing }: { missing: boolean }) {
+  const tile = missing ? 'var(--ink-3)' : 'var(--secondary)'
+  return (
+    <svg viewBox="0 0 120 96" aria-hidden className="mx-auto block h-auto w-full max-w-[110px]" fill="none">
+      <circle cx="50" cy="46" r="40" fill={missing ? 'var(--surface-hover)' : 'var(--secondary-soft)'} />
+      <rect x="27" y="23" width="46" height="46" rx="13" fill={tile} />
+      <path d="M40 32h13l8 8v19a2 2 0 0 1-2 2H40a2 2 0 0 1-2-2V34a2 2 0 0 1 2-2z" fill="var(--on-secondary)" />
+      <path d="M43 45h12M43 50h12M43 55h7" stroke={tile} strokeWidth="2.4" strokeLinecap="round" />
       <Magnifier missing={missing} />
     </svg>
   )

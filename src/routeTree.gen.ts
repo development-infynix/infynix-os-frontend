@@ -22,9 +22,12 @@ import { Route as AuthedCrmRouteImport } from './routes/_authed/crm'
 import { Route as AuthedInvoicesRouteImport } from './routes/_authed/invoices'
 import { Route as AuthedMediaRouteImport } from './routes/_authed/media'
 import { Route as AuthedPaymentsRouteImport } from './routes/_authed/payments'
+import { Route as AuthedProposalsRouteImport } from './routes/_authed/proposals'
 import { Route as AuthedReportsRouteImport } from './routes/_authed/reports'
 import { Route as AuthedAdminIndexRouteImport } from './routes/_authed/admin/index'
 import { Route as AuthedAdminUsersRouteImport } from './routes/_authed/admin/users'
+import { Route as AuthedProposalsIndexRouteImport } from './routes/_authed/proposals/index'
+import { Route as AuthedProposalsIdRouteImport } from './routes/_authed/proposals/$id'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -90,6 +93,11 @@ const AuthedPaymentsRoute = AuthedPaymentsRouteImport.update({
   path: '/payments',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedProposalsRoute = AuthedProposalsRouteImport.update({
+  id: '/proposals',
+  path: '/proposals',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedReportsRoute = AuthedReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -105,6 +113,16 @@ const AuthedAdminUsersRoute = AuthedAdminUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthedAdminRoute,
 } as any)
+const AuthedProposalsIndexRoute = AuthedProposalsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthedProposalsRoute,
+} as any)
+const AuthedProposalsIdRoute = AuthedProposalsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AuthedProposalsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -119,9 +137,12 @@ export interface FileRoutesByFullPath {
   '/invoices': typeof AuthedInvoicesRoute
   '/media': typeof AuthedMediaRoute
   '/payments': typeof AuthedPaymentsRoute
+  '/proposals': typeof AuthedProposalsRouteWithChildren
   '/reports': typeof AuthedReportsRoute
   '/admin/users': typeof AuthedAdminUsersRoute
+  '/proposals/$id': typeof AuthedProposalsIdRoute
   '/admin/': typeof AuthedAdminIndexRoute
+  '/proposals/': typeof AuthedProposalsIndexRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -137,7 +158,9 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthedReportsRoute
   '/': typeof AuthedIndexRoute
   '/admin/users': typeof AuthedAdminUsersRoute
+  '/proposals/$id': typeof AuthedProposalsIdRoute
   '/admin': typeof AuthedAdminIndexRoute
+  '/proposals': typeof AuthedProposalsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -153,10 +176,13 @@ export interface FileRoutesById {
   '/_authed/invoices': typeof AuthedInvoicesRoute
   '/_authed/media': typeof AuthedMediaRoute
   '/_authed/payments': typeof AuthedPaymentsRoute
+  '/_authed/proposals': typeof AuthedProposalsRouteWithChildren
   '/_authed/reports': typeof AuthedReportsRoute
   '/_authed/': typeof AuthedIndexRoute
   '/_authed/admin/users': typeof AuthedAdminUsersRoute
+  '/_authed/proposals/$id': typeof AuthedProposalsIdRoute
   '/_authed/admin/': typeof AuthedAdminIndexRoute
+  '/_authed/proposals/': typeof AuthedProposalsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -173,9 +199,12 @@ export interface FileRouteTypes {
     | '/invoices'
     | '/media'
     | '/payments'
+    | '/proposals'
     | '/reports'
     | '/admin/users'
+    | '/proposals/$id'
     | '/admin/'
+    | '/proposals/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -191,7 +220,9 @@ export interface FileRouteTypes {
     | '/reports'
     | '/'
     | '/admin/users'
+    | '/proposals/$id'
     | '/admin'
+    | '/proposals'
   id:
     | '__root__'
     | '/_authed'
@@ -206,10 +237,13 @@ export interface FileRouteTypes {
     | '/_authed/invoices'
     | '/_authed/media'
     | '/_authed/payments'
+    | '/_authed/proposals'
     | '/_authed/reports'
     | '/_authed/'
     | '/_authed/admin/users'
+    | '/_authed/proposals/$id'
     | '/_authed/admin/'
+    | '/_authed/proposals/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -312,6 +346,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedPaymentsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/proposals': {
+      id: '/_authed/proposals'
+      path: '/proposals'
+      fullPath: '/proposals'
+      preLoaderRoute: typeof AuthedProposalsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/reports': {
       id: '/_authed/reports'
       path: '/reports'
@@ -333,6 +374,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAdminUsersRouteImport
       parentRoute: typeof AuthedAdminRoute
     }
+    '/_authed/proposals/': {
+      id: '/_authed/proposals/'
+      path: '/'
+      fullPath: '/proposals/'
+      preLoaderRoute: typeof AuthedProposalsIndexRouteImport
+      parentRoute: typeof AuthedProposalsRoute
+    }
+    '/_authed/proposals/$id': {
+      id: '/_authed/proposals/$id'
+      path: '/$id'
+      fullPath: '/proposals/$id'
+      preLoaderRoute: typeof AuthedProposalsIdRouteImport
+      parentRoute: typeof AuthedProposalsRoute
+    }
   }
 }
 
@@ -350,6 +405,20 @@ const AuthedAdminRouteWithChildren = AuthedAdminRoute._addFileChildren(
   AuthedAdminRouteChildren,
 )
 
+interface AuthedProposalsRouteChildren {
+  AuthedProposalsIdRoute: typeof AuthedProposalsIdRoute
+  AuthedProposalsIndexRoute: typeof AuthedProposalsIndexRoute
+}
+
+const AuthedProposalsRouteChildren: AuthedProposalsRouteChildren = {
+  AuthedProposalsIdRoute: AuthedProposalsIdRoute,
+  AuthedProposalsIndexRoute: AuthedProposalsIndexRoute,
+}
+
+const AuthedProposalsRouteWithChildren = AuthedProposalsRoute._addFileChildren(
+  AuthedProposalsRouteChildren,
+)
+
 interface AuthedRouteChildren {
   AuthedAdminRoute: typeof AuthedAdminRouteWithChildren
   AuthedCalendarRoute: typeof AuthedCalendarRoute
@@ -359,6 +428,7 @@ interface AuthedRouteChildren {
   AuthedInvoicesRoute: typeof AuthedInvoicesRoute
   AuthedMediaRoute: typeof AuthedMediaRoute
   AuthedPaymentsRoute: typeof AuthedPaymentsRoute
+  AuthedProposalsRoute: typeof AuthedProposalsRouteWithChildren
   AuthedReportsRoute: typeof AuthedReportsRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
 }
@@ -372,6 +442,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedInvoicesRoute: AuthedInvoicesRoute,
   AuthedMediaRoute: AuthedMediaRoute,
   AuthedPaymentsRoute: AuthedPaymentsRoute,
+  AuthedProposalsRoute: AuthedProposalsRouteWithChildren,
   AuthedReportsRoute: AuthedReportsRoute,
   AuthedIndexRoute: AuthedIndexRoute,
 }

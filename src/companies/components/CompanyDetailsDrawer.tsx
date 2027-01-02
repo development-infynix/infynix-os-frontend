@@ -8,6 +8,7 @@ import { FormError } from '@/components/FormField'
 import { ApiError } from '@/lib/api'
 import { hasAccess } from '@/lib/access'
 import { useSession } from '@/lib/auth'
+import { INDIAN_STATES } from '@/lib/organisation'
 import { detailsToRows } from '@/lib/clients'
 import { CRM_KEY } from '@/lib/crm'
 import {
@@ -77,6 +78,8 @@ export function CompanyDetailsDrawer({ company, onClose }: CompanyDetailsDrawerP
       website: company.website ?? '',
       email: company.email ?? '',
       phone: company.phone ?? '',
+      gstin: company.gstin ?? '',
+      stateCode: company.stateCode ?? '',
       details: detailsToRows(company.customDetails),
     })
     setError(null)
@@ -202,6 +205,10 @@ export function CompanyDetailsDrawer({ company, onClose }: CompanyDetailsDrawerP
                     </Detail>
                     <Detail label="Email">
                       {company.email ? <span className="break-all">{company.email}</span> : <Muted>Not provided</Muted>}
+                    </Detail>
+                    <Detail label="GSTIN">{company.gstin ?? <Muted>Not provided</Muted>}</Detail>
+                    <Detail label="State">
+                      {INDIAN_STATES.find((state) => state.code === company.stateCode)?.name ?? <Muted>Not provided</Muted>}
                     </Detail>
                     <Detail label="Added">
                       <span className="tabular-nums">{dateFormat.format(new Date(company.createdAt))}</span>

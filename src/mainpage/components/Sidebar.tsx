@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   ClipboardList,
+  FileText,
   House,
   Images,
   LogOut,
@@ -29,6 +30,7 @@ type NavPath =
   | '/clients'
   | '/companies'
   | '/crm'
+  | '/proposals'
   | '/calendar'
   | '/reports'
   | '/payments'
@@ -48,6 +50,7 @@ const MAIN_NAV: NavItem[] = [
   { to: '/clients', label: 'Clients', icon: Users, access: 'clients' },
   { to: '/companies', label: 'Companies', icon: Building2, access: 'companies' },
   { to: '/crm', label: 'Pipeline', icon: Route, access: 'crm' },
+  { to: '/proposals', label: 'Proposals & Quotes', icon: FileText, access: 'proposals' },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, access: 'calendar' },
   { to: '/reports', label: 'Reports', icon: ClipboardList, access: 'reports' },
   { to: '/payments', label: 'Payments', icon: Wallet, access: 'payments' },
